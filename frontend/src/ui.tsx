@@ -34,13 +34,14 @@ export function Choice(props: { label: string; value: string; options: [string, 
 /** A form button that shows the server's words when something goes wrong. Runs one action at a time. */
 export function useAction() {
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
+  const [error, setError] = useState<unknown>(null);
   async function run(work: () => Promise<unknown>, after?: () => void) {
     setBusy(true);
-    setProblem("");
-    try { await work(); after?.(); } catch (error) { setProblem(problemText(error)); } finally { setBusy(false); }
+    setError(null);
+    try { await work(); after?.(); } catch (caught) { setError(caught); } finally { setBusy(false); }
   }
-  return { busy, problem, run, clear: () => setProblem("") };
+  // `error` is the raw error, for screens that react to a particular code (for example ALREADY_CLAIMED)
+  return { busy, problem: error ? problemText(error) : "", error, run, clear: () => setError(null) };
 }
 
 export function Problem({ text }: { text: string }) {

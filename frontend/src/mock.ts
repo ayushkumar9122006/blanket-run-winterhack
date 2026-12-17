@@ -1,9 +1,9 @@
-// Mock data for design checks. It works only in `npm run dev`, with ?mock=shelter|keeper|admin|volunteer|apply|confirm in the address.
+// Mock data for design checks. It works only in `npm run dev`, with ?mock=shelter|keeper|admin|volunteer|volunteer-run|volunteer-road|apply|confirm in the address.
 // It never talks to AWS. All names are invented.
-import type { Org } from "./api";
+import { ApiError, type Load, type Org, type Run, type Stop } from "./api";
 
 const asked = import.meta.env.DEV ? new URLSearchParams(location.search).get("mock") : null;
-export const mockMode: string | null = asked && ["shelter", "keeper", "admin", "volunteer", "apply", "confirm"].includes(asked) ? asked : null;
+export const mockMode: string | null = asked && ["shelter", "keeper", "admin", "volunteer", "volunteer-run", "volunteer-road", "apply", "confirm"].includes(asked) ? asked : null;
 
 const org = (id: string, type: Org["type"], name: string, area: string, status: Org["status"], ref: string): Org =>
   ({ org_id: id, type, name, area, status, verified_how: status === "PENDING" ? null : "called the shelter", applicant_ref: ref });
@@ -27,20 +27,88 @@ const state = {
   ],
 };
 
+const stop = (n: number, shelter: string, area: string, qty: number, status: Stop["status"], delivered = 0): Stop =>
+  ({ stop_id: `st_${n}`, load_id: "ld_a", request_id: `rq_${n}`, shelter_name: shelter, area, qty, delivered_qty: delivered, status });
+
+const volunteerState = {
+  // ld_b is "taken by someone else" the moment you claim it, so the conflict message can be checked on a phone
+  open: [
+    { load_id: "ld_a", item: "blanket", size_label: "double", point_name: "Maidan Blanket Corner", shelter_name: "Asha Night Shelter", needed_by: "tonight", match_qty: 20, distance_km: 1.7 },
+    { load_id: "ld_b", item: "jacket", size_label: "M", point_name: "Maidan Blanket Corner", shelter_name: "Lantern House", needed_by: "this_week", match_qty: 12, distance_km: 3.4 },
+  ] as Load[],
+  active: (mockMode === "volunteer-run" || mockMode === "volunteer-road" ? {
+    load_id: "ld_a", item: "blanket", size_label: "double", point_name: "Maidan Blanket Corner", size: 20, status: mockMode === "volunteer-run" ? "CLAIMED" : "IN_TRANSIT",
+    delivered: mockMode === "volunteer-run" ? 0 : 8, assigned: mockMode === "volunteer-run" ? 20 : 12, unassigned: 0, returned: 0, created_at: "2026-12-18T09:00:00Z",
+    stops: mockMode === "volunteer-run"
+      ? [stop(1, "Asha Night Shelter", "Rajendra Nagar", 8, "CONFIRMED"), stop(2, "Lantern House", "Kankarbagh", 12, "CONFIRMED")]
+      : [stop(1, "Asha Night Shelter", "Rajendra Nagar", 8, "DELIVERED", 8), stop(2, "Lantern House", "Kankarbagh", 12, "CONFIRMED")],
+  } : null) as Run | null,
+  past: [] as Omit<Run, "stops">[],
+};
+
 const profiles: Record<string, object> = {
-  volunteer: { role: "volunteer", org: org("org_9", "shelter", "Lantern House", "Kankarbagh", "PENDING", "u_me"), org_id: null },
+  volunteer: { role: "volunteer", org: null, org_id: null },
   apply: { role: "volunteer", org: null, org_id: null },
+  "volunteer-run": { role: "volunteer", org: null, org_id: null },
+  "volunteer-road": { role: "volunteer", org: null, org_id: null },
   shelter: { role: "shelter", org: org("org_3", "shelter", "Asha Night Shelter", "Rajendra Nagar", "APPROVED", "u_me"), org_id: "org_3" },
   keeper: { role: "keeper", org: org("org_5", "collection_point", "Maidan Blanket Corner", "Gandhi Maidan", "APPROVED", "u_me"), org_id: "org_5" },
   admin: { role: "admin", org: null, org_id: null },
 };
 
+function volunteerRun(id: string, status: Run["status"]): Run {
+  const run = volunteerState.active;
+  if (!run || run.load_id !== id || run.status !== status) throw new ApiError(409, "WRONG_STATUS", "This load is not in the right state for that. Check your run for the latest.");
+  return run;
+}
+
+function mockClaim(id: string): Run {
+  const index = volunteerState.open.findIndex((l) => l.load_id === id);
+  if (volunteerState.active) throw new ApiError(409, "ACTIVE_LOAD_EXISTS", "You already have a load. Finish or release it first.");
+  if (id === "ld_b" || index < 0) {
+    volunteerState.open = volunteerState.open.filter((l) => l.load_id !== id);
+    throw new ApiError(409, "ALREADY_CLAIMED", "Another volunteer claimed this load. Pick another one.");
+  }
+  volunteerState.open.splice(index, 1);
+  volunteerState.active = {
+    load_id: id, item: "blanket", size_label: "double", point_name: "Maidan Blanket Corner", size: 20, status: "CLAIMED",
+    delivered: 0, assigned: 20, unassigned: 0, returned: 0, created_at: "2026-12-18T09:00:00Z",
+    stops: [stop(1, "Asha Night Shelter", "Rajendra Nagar", 8, "CONFIRMED"), stop(2, "Lantern House", "Kankarbagh", 12, "CONFIRMED")],
+  };
+  return volunteerState.active;
+}
+
+function mockDeliver(stopId: string, qty: number): Run {
+  const run = volunteerState.active;
+  const found = run?.stops.find((s) => s.stop_id === stopId);
+  if (!run || !found || run.status !== "IN_TRANSIT" || found.status !== "CONFIRMED") throw new ApiError(409, "WRONG_STATUS", "This stop cannot be delivered now. Check your run for the latest stops.");
+  if (qty > found.qty) throw new ApiError(409, "WRONG_STATUS", `This stop now needs only ${found.qty}. Deliver ${found.qty} or fewer.`);
+  Object.assign(found, { status: "DELIVERED", delivered_qty: qty });
+  Object.assign(run, { delivered: run.delivered + qty, assigned: run.assigned - found.qty, unassigned: run.unassigned + found.qty - qty });
+  if (run.assigned === 0 && run.unassigned === 0) {
+    run.status = "CLOSED";
+    volunteerState.past.unshift({ ...run });
+    volunteerState.active = null;
+  }
+  return run;
+}
+
 export async function mockCall(method: string, path: string, body?: any): Promise<unknown> {
-  const key = `${method} ${path.replace(/\/(rq|org)_\w+/, "/{id}").replace(/\/u_\w+/, "/{ref}")}`;
+  const key = `${method} ${path.replace(/\/(rq|org|ld|st)_\w+/, "/{id}").replace(/\/u_\w+/, "/{ref}")}`;
   const id = path.split("/")[2];
   switch (key) {
     case "GET /me": return { ref: "u_me", status: "ACTIVE", display_name: "Demo", language: "en", ...profiles[mockMode!] };
-    case "GET /loads": return { loads: [] };
+    case "GET /loads": return { loads: volunteerState.open };
+    case "GET /my-runs": return { active: volunteerState.active, past: volunteerState.past };
+    case "POST /loads/{id}/claim": return mockClaim(id);
+    case "POST /loads/{id}/release": {
+      const run = volunteerRun(id, "CLAIMED");
+      volunteerState.open.unshift({ load_id: id, item: run.item, size_label: run.size_label, point_name: run.point_name, shelter_name: run.stops[0].shelter_name, needed_by: "tonight", match_qty: run.size, distance_km: 1.7 });
+      volunteerState.active = null;
+      return { ...run, status: "AVAILABLE", assigned: 0, unassigned: run.size, stops: [] };
+    }
+    case "POST /loads/{id}/pickup": return Object.assign(volunteerRun(id, "CLAIMED"), { status: "IN_TRANSIT" });
+    case "POST /stops/{id}/deliver": return mockDeliver(id, body.qty);
     case "GET /requests": return { requests: state.requests };
     case "POST /requests": {
       const made = { request_id: `rq_${state.requests.length + 1}`, ...body, reserved: 0, delivered: 0, open: body.needed, status: "OPEN" };

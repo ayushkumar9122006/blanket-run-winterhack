@@ -10,6 +10,7 @@
 | boto3 | Apache-2.0 | Backend, DynamoDB and seed script |
 | pytest | MIT | Backend tests only |
 | PyYAML | MIT | Backend tests only (reads `template.yaml` to check IAM roles) |
+| Node.js built-in test runner (`node:test`) | MIT (part of Node.js) | Frontend test for the Idempotency-Key rule, no extra package |
 | Playwright | Apache-2.0 | Phone-size screenshots of mock screens (not in the repo) |
 | React, React DOM | MIT | Frontend |
 | Vite, @vitejs/plugin-react | MIT | Frontend build |

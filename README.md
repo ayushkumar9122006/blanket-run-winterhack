@@ -45,11 +45,16 @@ Website (Stage 2). Copy `frontend/.env.example` to `frontend/.env.local`, fill i
 cd frontend && npm ci && npm run dev
 ```
 
-To look at screens without AWS, open `http://localhost:5173/?mock=shelter` (also `keeper`, `admin`, `volunteer`, `apply`, `confirm`). This works only in `npm run dev` and uses invented data.
+To look at screens without AWS, open `http://localhost:5173/?mock=shelter` (also `keeper`, `admin`, `volunteer`, `volunteer-run`, `volunteer-road`, `apply`, `confirm`). This works only in `npm run dev` and uses invented data.
 
 ```bash
 cd frontend && npm run build
 ```
+
+Frontend test (Node's built-in runner, no extra library): `cd frontend && npm test`.
+
+The claim race on DynamoDB Local, without AWS (Stage 4): `python3 scripts/race.py --local`. Phone-size
+screenshots of the volunteer screens, made from mock data, are in `docs/screens/`.
 
 Deploying to AWS, the demo data and deleting everything: see `docs/DEPLOY.md`. The libraries and their
 licences are listed in `WRITEUP.md`.
@@ -59,7 +64,7 @@ licences are listed in `WRITEUP.md`.
 - [x] Stage 1. Core rules: matching, claim, pickup, deliver, reduce, split and return, as functions with tests
 - [~] Stage 2. Live skeleton: `template.yaml`, sign-in, `GET /me` and `GET /loads`, seed script, `docs/DEPLOY.md`. Built and tested locally; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
 - [~] Stage 3. Organisations, stock and requests: apply, approve, reject, suspend, stock, loads, requests, with phone screens. Built and tested locally on DynamoDB Local; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
-- [ ] Stage 4. Volunteer run
+- [~] Stage 4. Volunteer run: claim, release, pickup, deliver and `GET /my-runs`, the Claim and My run screens, `scripts/race.py`, and three fixes (suspended shelters skipped in matching, list or object input gives 400, one Idempotency-Key per retried action). Built and tested locally on DynamoDB Local; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
 - [ ] Stage 5. Mid-route changes
 - [ ] Stage 6. Admin and polish
 - [ ] Stage 7. Security pass

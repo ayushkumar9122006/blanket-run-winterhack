@@ -61,11 +61,16 @@ def check_qty(value, field):
         raise RuleError("INVALID", f"{field} must be a whole number from 1 to {MAX_QTY}.")
 
 
+def is_one_of(value, allowed):
+    """True only for a real string in `allowed`. A list or object is refused, never looked up (that was a 500)."""
+    return type(value) is str and value in allowed
+
+
 def check_item(item, size_label, allow_any=False):
-    sizes = ITEMS.get(item)
-    if sizes is None:
+    if not is_one_of(item, ITEMS):
         raise RuleError("INVALID", "Item must be blanket or jacket.")
-    if size_label not in sizes and not (allow_any and size_label == "any"):
+    sizes = ITEMS[item]
+    if not is_one_of(size_label, sizes) and not (allow_any and size_label == "any"):
         raise RuleError("INVALID", f"Size for {item} must be one of: {', '.join(sizes)}.")
 
 
@@ -115,6 +120,7 @@ AREAS = {
     "Boring Road": (25.615, 85.115), "Danapur": (25.630, 85.045),
 }
 ORG_KEY_PREFIX = "key#"  # marker items in Organisations that stop the same name and area applying twice
+ORG_STATUSES = ("PENDING", "APPROVED", "REJECTED", "SUSPENDED")
 ORG_TRANSITIONS = {  # (from, to) pairs an admin may make
     ("PENDING", "APPROVED"), ("PENDING", "REJECTED"), ("APPROVED", "SUSPENDED"), ("SUSPENDED", "APPROVED"),
 }
@@ -300,9 +306,15 @@ def cancel_stop(tx, stop):
 
 
 def candidates(db, load, origin, exclude):
+    """Open requests for this load, best first. Only APPROVED organisations count.
+
+    The status is read from the Organisations table now (a consistent read), not copied onto the request:
+    a copy would be out of date after a suspension. Stops already in transit are not affected."""
     hits = query_index(db, "Requests", "by_item", "item", load["item"])
-    requests = batch_get(db, "Requests", "request_id", [h["request_id"] for h in hits]).values()
-    return matching.rank_requests(requests, load["item"], load["size_label"], origin, exclude)
+    requests = batch_get(db, "Requests", "request_id", [h["request_id"] for h in hits])
+    orgs = batch_get(db, "Organisations", "org_id", [r["org_id"] for r in requests.values()])
+    approved = [r for r in requests.values() if orgs.get(r["org_id"], {}).get("status") == "APPROVED"]
+    return matching.rank_requests(approved, load["item"], load["size_label"], origin, exclude)
 
 
 def point_origin(load):
@@ -367,7 +379,7 @@ def create_request(db, actor, key, item, size_label, urgency, needed, now=None):
     require_role(actor, "shelter")
     check_item(item, size_label, allow_any=True)
     check_qty(needed, "needed")
-    if urgency not in URGENCIES:
+    if not is_one_of(urgency, URGENCIES):
         raise RuleError("INVALID", "Urgency must be tonight, this_week or later.")
     log_id = idempotent_id(actor, key)
     request_id = new_id("rq")
@@ -587,6 +599,20 @@ def pickup(db, actor, key, load_id, now=None):
         return tx
 
     return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+def my_runs(db, actor):
+    """The volunteer's active load (with its stops in the order they were planned) and finished loads."""
+    require_role(actor, "volunteer")
+    profile = must_get(db, "Profiles", "profile", user_id=actor.user_id)
+    active_id = profile.get("active_load_id")
+    active = load_view(db, active_id) if active_id else None
+    if active is not None and active["volunteer_ref"] != actor.ref:  # never show someone else's load
+        active = None
+    closed = batch_get(db, "Loads", "load_id", [h["load_id"] for h in query_index(db, "Loads", "by_status", "status", "CLOSED")])
+    past = sorted((l for l in closed.values() if l.get("volunteer_ref") == actor.ref and l["status"] == "CLOSED"),
+                  key=lambda l: l.get("picked_up_at", ""), reverse=True)[:10]
+    return {"active": active, "past": [{k: v for k, v in l.items() if k not in ("stop_ids", "version")} for l in past]}
 
 
 def accept(db, actor, key, stop_id, now=None):
@@ -921,9 +947,9 @@ def apply_org(db, actor, key, org_type, name, area, now=None):
     """A volunteer applies for a shelter or collection point. The role changes only when an admin approves."""
     now = now or utcnow()
     require_role(actor, "volunteer")
-    if org_type not in ORG_TYPES:
+    if not is_one_of(org_type, ORG_TYPES):
         raise RuleError("INVALID", "Type must be shelter or collection_point.")
-    if area not in AREAS:
+    if not is_one_of(area, AREAS):
         raise RuleError("INVALID", f"Area must be one of: {', '.join(AREAS)}.")
     name = clean_name(name)
     log_id = idempotent_id(actor, key)
@@ -961,7 +987,7 @@ def _applied_org(db, log_id, org_id):
 def list_orgs(db, actor, status=None):
     """Admin only. A scan is fine here: there are few organisations."""
     require_role(actor, "admin")
-    if status is not None and status not in ("PENDING", "APPROVED", "REJECTED", "SUSPENDED"):
+    if status is not None and not is_one_of(status, ORG_STATUSES):
         raise RuleError("INVALID", "Status must be PENDING, APPROVED, REJECTED or SUSPENDED.")
     kwargs = {"ConsistentRead": True, "FilterExpression": "attribute_not_exists(is_key)"}
     orgs = []
@@ -982,6 +1008,8 @@ def set_org_status(db, actor, key, org_id, status, verified_how=None, now=None):
     require_role(actor, "admin")
     if verified_how is not None:
         verified_how = clean_name(verified_how)
+    if not is_one_of(status, ORG_STATUSES):
+        raise RuleError("INVALID", "Status must be PENDING, APPROVED, REJECTED or SUSPENDED.")
     log_id = idempotent_id(actor, key)
 
     def build(log_id):
@@ -1026,7 +1054,7 @@ def set_user_status(db, actor, key, ref, status, now=None):
     """Suspend or reactivate one account. Only status changes here, so no call can make an admin."""
     now = now or utcnow()
     require_role(actor, "admin")
-    if status not in ("ACTIVE", "SUSPENDED"):
+    if not is_one_of(status, ("ACTIVE", "SUSPENDED")):
         raise RuleError("INVALID", "Status must be ACTIVE or SUSPENDED.")
     if ref == actor.ref:
         raise RuleError("FORBIDDEN", "You cannot change your own account.")

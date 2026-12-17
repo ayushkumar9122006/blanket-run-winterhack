@@ -14,6 +14,10 @@ The rules behind each call are in `PLAN.md` §3. This file only says how to call
 - Item and size: `blanket` uses `single` or `double`. `jacket` uses `child`, `S`, `M`, `L` or `XL`. Only a
   request may use the size `any`. Every quantity is a whole number from 1 to 500.
 - Sizes match exactly, or the request size is `any`.
+- A list, object or any non-text value sent as `type`, `area`, `item`, `size_label`, `urgency` or `status`
+  gives 400 `INVALID`, never 500.
+- Matching only uses requests whose organisation is `APPROVED` when the claim is made. A stop that is already
+  in transit is not changed when its shelter is later suspended.
 - Active screens poll every 5 seconds. There are no WebSockets.
 
 ## Errors
@@ -141,7 +145,7 @@ Always `needed = delivered + reserved + open`. `urgency` is one of `tonight`, `t
 | `POST /loads/{id}/pickup` | | Load (IN_TRANSIT) |
 | `POST /loads/{id}/hold` | `{"help"?: true}` | Load. Keeps `unassigned` items safely. `help` flags the load to the admin |
 | `POST /loads/{id}/return` | | Load with `return_requested: true` |
-| `GET /my-runs` | | `{"active": Load or null, "past": [...]}` |
+| `GET /my-runs` | | `{"active": Load (with `stops`) or null, "past": [Load, up to 10 finished loads]}` |
 | `POST /stops/{id}/accept` | | Load. The PROPOSED stop becomes CONFIRMED |
 | `POST /stops/{id}/reject` | | Load. Works on a PROPOSED stop, or on a CONFIRMED stop after pickup. The quantity becomes `unassigned`, the reservation is freed, the request is added to `rejected_request_ids`, and the next match is offered |
 | `POST /stops/{id}/deliver` | `{"qty"}` | Load. A part delivery sends the remainder to `unassigned`, frees the rest of the reservation, adds the request to `rejected_request_ids`, and offers the remainder elsewhere |

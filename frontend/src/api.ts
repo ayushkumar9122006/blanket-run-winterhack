@@ -1,4 +1,5 @@
 import { accessToken } from "./auth";
+import { actionId, sendWithKey, type KeyBook } from "./idempotency";
 import { mockCall, mockMode } from "./mock";
 
 export type Org = {
@@ -22,6 +23,12 @@ export type Request = {
   needed: number; reserved: number; delivered: number; open: number;
   status: "OPEN" | "PARTLY_COVERED" | "COVERED" | "MET" | "CANCELLED";
 };
+export type Stop = {
+  stop_id: string; load_id: string; request_id: string; shelter_name: string; area: string; qty: number; delivered_qty: number;
+  status: "PROPOSED" | "CONFIRMED" | "DELIVERED" | "CANCELLED"; expires_at?: string;
+};
+export type Run = KeeperLoad & { point_name: string; stops: Stop[] };
+export type MyRuns = { active: Run | null; past: Omit<Run, "stops">[] };
 export type StockRow = { item: string; size_label: string; qty: number };
 
 export class ApiError extends Error {
@@ -30,18 +37,17 @@ export class ApiError extends Error {
   }
 }
 
+const keys: KeyBook = new Map(); // see idempotency.ts: kept after a network failure or a 5xx, dropped after any other answer
+
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (mockMode) return mockCall(method, path, body) as Promise<T>;
   const token = await accessToken();
   if (!token) throw new ApiError(401, "NO_TOKEN", "Please sign in again.");
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-  if (method !== "GET") {
-    headers["Content-Type"] = "application/json";
-    headers["Idempotency-Key"] = crypto.randomUUID(); // a repeated send of the same action counts once
-  }
-  const reply = await fetch(`${import.meta.env.VITE_API_URL}${path}`, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+  const call = (extra: Record<string, string>) => fetch(`${import.meta.env.VITE_API_URL}${path}`, {
+    method, headers: { Authorization: `Bearer ${token}`, ...extra }, body: body === undefined ? undefined : JSON.stringify(body),
   });
+  const reply = method === "GET" ? await call({}) : await sendWithKey(keys, actionId(method, path, body), () => crypto.randomUUID(),
+    (key) => call({ "Content-Type": "application/json", "Idempotency-Key": key }));
   const data = await reply.json().catch(() => ({}));
   if (!reply.ok) {
     const error = data?.error;
@@ -65,3 +71,8 @@ export const getOrgs = () => send<{ orgs: Org[] }>("GET", "/orgs");
 export const setOrgStatus = (id: string, status: string, verified_how?: string) =>
   send<Org>("PATCH", `/orgs/${id}`, verified_how ? { status, verified_how } : { status });
 export const setUserStatus = (ref: string, status: "ACTIVE" | "SUSPENDED") => send<Profile>("PATCH", `/users/${ref}/status`, { status });
+export const getMyRuns = () => send<MyRuns>("GET", "/my-runs");
+export const claimLoad = (id: string) => send<Run>("POST", `/loads/${id}/claim`);
+export const releaseLoad = (id: string) => send<Run>("POST", `/loads/${id}/release`);
+export const pickupLoad = (id: string) => send<Run>("POST", `/loads/${id}/pickup`);
+export const deliverStop = (id: string, qty: number) => send<Run>("POST", `/stops/${id}/deliver`, { qty });

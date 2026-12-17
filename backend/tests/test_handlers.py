@@ -14,7 +14,7 @@ def use_test_db(db, monkeypatch):
 
 def call(handler, user_id=None):
     claims = {"sub": user_id} if user_id else {}
-    event = {"requestContext": {"authorizer": {"jwt": {"claims": claims}}}}
+    event = {"requestContext": {"authorizer": {"jwt": {"claims": claims}}}, "routeKey": "GET /loads"}
     reply = handler(event, None)
     return reply["statusCode"], json.loads(reply["body"])
 

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, getLoads, getMe, type Load, type Profile } from "./api";
+import { ApiError, getMe, type Profile } from "./api";
 import { accessToken, configured, confirm, friendly, resendCode, signIn, signOut, signUp } from "./auth";
 import { mockMode } from "./mock";
 import Admin from "./Admin";
 import Apply from "./Apply";
 import Keeper from "./Keeper";
 import Shelter from "./Shelter";
-import { Field, Problem, URGENCY_LABEL, problemText } from "./ui";
+import Volunteer from "./Volunteer";
+import { Field, Problem, problemText } from "./ui";
 
 type AuthScreen = "signin" | "signup" | "confirm";
 const WANTS_APPLY = "blanket-run-wants-apply"; // the "We are a shelter or collection point" link, kept across sign-in
@@ -72,44 +73,6 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
   );
 }
 
-function VolunteerHome({ profile, onApply, onSignedOut }: { profile: Profile; onApply: () => void; onSignedOut: () => void }) {
-  const [loads, setLoads] = useState<Load[] | null>(null);
-  const [problem, setProblem] = useState("");
-  useEffect(() => {
-    let live = true;
-    const refresh = async () => {
-      try { const result = await getLoads(); if (live) { setLoads(result.loads); setProblem(""); } }
-      catch (error) { if (live) setProblem(problemText(error)); }
-    };
-    refresh();
-    const timer = setInterval(refresh, 5000); // PLAN.md: screens refresh every 5 seconds, no WebSockets
-    return () => { live = false; clearInterval(timer); };
-  }, []);
-
-  const org = profile.org;
-  return (
-    <main>
-      <h1>Loads near a need</h1>
-      {org?.status === "PENDING" && <p className="notice">Your application for {org.name} is waiting for an admin. You can carry loads as a volunteer in the meantime.</p>}
-      {org?.status === "REJECTED" && <p className="notice">Your application for {org.name} was not approved. Contact the admin if this is a mistake.</p>}
-      <Problem text={problem} />
-      {loads && loads.length === 0 && <p>No loads are waiting for a shelter right now. This page updates by itself.</p>}
-      <ul className="cards">
-        {loads?.map((load) => (
-          <li key={load.load_id}>
-            <h2>{load.match_qty} {load.item}s, {load.size_label}</h2>
-            <p>Pick up at {load.point_name}</p>
-            <p>Deliver to {load.shelter_name}, {load.distance_km} km away</p>
-            <p><strong>{URGENCY_LABEL[load.needed_by]}</strong></p>
-          </li>
-        ))}
-      </ul>
-      {!org && <button className="link" onClick={onApply}>We are a shelter or collection point</button>}
-      <button className="link" onClick={onSignedOut}>Sign out</button>
-    </main>
-  );
-}
-
 function Session({ onSignedOut }: { onSignedOut: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [problem, setProblem] = useState("");
@@ -138,7 +101,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   if (profile.role === "admin") return <Admin onSignedOut={leave} />;
   if (profile.role === "shelter") return <Shelter name={name} onSignedOut={leave} />;
   if (profile.role === "keeper") return <Keeper name={name} onSignedOut={leave} />;
-  return <VolunteerHome profile={profile} onApply={() => setApplying(true)} onSignedOut={leave} />;
+  return <Volunteer profile={profile} onApply={() => setApplying(true)} onSignedOut={leave} />;
 }
 
 export default function App() {

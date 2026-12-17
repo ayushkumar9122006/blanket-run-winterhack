@@ -14,12 +14,13 @@ import pytest
 import yaml
 
 from core import rules
-from handlers import admin, http, loads, me, orgs, requests, stock
+from handlers import admin, http, loads, me, orgs, requests, stock, stops
 from calls import call
 
 TEMPLATE = os.path.join(os.path.dirname(__file__), "..", "..", "template.yaml")
 FUNCTIONS = {  # logical function name -> (handler module, scenario below)
-    "Me": me, "Orgs": orgs, "Stock": stock, "Requests": requests, "Loads": loads, "Admin": admin,
+    "Me": me, "Orgs": orgs, "Stock": stock, "Requests": requests, "Loads": loads, "Stops": stops,
+    "Admin": admin,
 }
 
 
@@ -123,13 +124,9 @@ def run_scenario(name, world, rec):
             assert call(stock.handler, keeper.user_id, "POST /loads",
                         {"item": "blanket", "size_label": "double", "size": 10})[0] == 201
     elif name == "Loads":
-        shelter = world.shelter("Kankarbagh")
-        world.make_load(keeper, 10)
-        world.ask(shelter, 10)
-        volunteer = world.volunteer()
-        with rec.watching():
-            assert call(loads.handler, volunteer.user_id, "GET /loads", key=False)[0] == 200
-            assert call(loads.handler, keeper.user_id, "GET /loads", query={"mine": "1"}, key=False)[0] == 200
+        loads_scenario(world, rec, keeper)
+    elif name == "Stops":
+        stops_scenario(world, rec, keeper)
     elif name == "Admin":
         admin_actor = world.admin()
         call(me.handler, "applicant", "GET /me")
@@ -146,6 +143,50 @@ def run_scenario(name, world, rec):
         requests_scenario(world, rec, keeper)
     else:
         raise AssertionError(name)
+
+
+def loads_scenario(world, rec, keeper):
+    """List, claim (part of the load goes back to stock), release, claim again, pick up, my runs."""
+    shelter, volunteer = world.shelter("Kankarbagh"), world.volunteer()
+    load = world.make_load(keeper, 14)
+    world.ask(shelter, 10)
+    done = world.volunteer()  # a volunteer with a finished load, so "past" has something to read
+    finished = world.make_load(keeper, 5)
+    world.ask(shelter, 5)
+    rules.claim(world.db, done, world.key(), finished)
+    rules.pickup(world.db, done, world.key(), finished)
+    rules.deliver(world.db, done, world.key(), world.load(finished)["stop_ids"][0], 5)
+    claim = lambda who, route, load_id: call(loads.handler, who.user_id, route, path={"id": load_id})[0]
+    with rec.watching():
+        assert call(loads.handler, volunteer.user_id, "GET /loads", key=False)[0] == 200
+        assert call(loads.handler, keeper.user_id, "GET /loads", query={"mine": "1"}, key=False)[0] == 200
+        assert claim(volunteer, "POST /loads/{id}/claim", load) == 200
+        assert claim(volunteer, "POST /loads/{id}/release", load) == 200
+        assert claim(volunteer, "POST /loads/{id}/claim", load) == 200
+        assert claim(volunteer, "POST /loads/{id}/pickup", load) == 200
+        assert call(loads.handler, volunteer.user_id, "GET /my-runs", key=False)[0] == 200
+        assert call(loads.handler, done.user_id, "GET /my-runs", key=False)[0] == 200
+    assert world.load(load)["status"] == "IN_TRANSIT" and world.load(load)["size"] == 10
+
+
+def stops_scenario(world, rec, keeper):
+    """Deliver in full (closes the load), and part of a stop (the rest is offered to another shelter)."""
+    shelter_a, shelter_b = world.shelter("Kankarbagh"), world.shelter("Rajendra Nagar")
+    first, second = world.volunteer(), world.volunteer()
+    load_a, load_b = world.make_load(keeper, 10), world.make_load(keeper, 10, size_label="single")
+    world.ask(shelter_a, 10, size_label="double")
+    world.ask(shelter_b, 10, size_label="single")
+    for volunteer, load_id in ((first, load_a), (second, load_b)):
+        rules.claim(world.db, volunteer, world.key(), load_id)
+        rules.pickup(world.db, volunteer, world.key(), load_id)
+    world.ask(shelter_a, 4, urgency="later", size_label="single")  # takes the leftover of the second load
+    deliver = lambda who, load_id, qty: call(stops.handler, who.user_id, "POST /stops/{id}/deliver", {"qty": qty},
+                                             {"id": world.load(load_id)["stop_ids"][0]})[0]
+    with rec.watching():
+        assert deliver(first, load_a, 10) == 200
+        assert deliver(second, load_b, 6) == 200
+    assert world.load(load_a)["status"] == "CLOSED"
+    assert any(s["status"] == "PROPOSED" for s in world.load(load_b)["stops"])
 
 
 def requests_scenario(world, rec, keeper):

@@ -35,3 +35,10 @@ button.danger { background: #7a1212; color: #fff; border: 2px solid #7a1212; fon
 .bar .open { background: repeating-linear-gradient(-45deg, #fff 0 5px, #bbb 5px 10px); }
 .bar .back { background: #8a6d00; }
 .legend { font-size: 0.9rem; color: #333; margin: 0 !important; }
+.stops { list-style: none; padding: 0; display: grid; gap: 10px; }
+.stops li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 12px 14px; }
+.stops li.next { border-color: #7a2e12; border-width: 3px; }
+.stops p { margin: 4px 0; }
+section.cards { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+section.cards p { margin: 4px 0; }
+.cards li > button { width: 100%; margin-top: 8px; }

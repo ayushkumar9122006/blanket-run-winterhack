@@ -1,4 +1,13 @@
-# Deploying Blanket Run (Stage 2 and 3)
+# Deploying Blanket Run (Stage 2, 3 and 4)
+
+> Stage 4 adds the routes `POST /loads/{id}/claim`, `/release`, `/pickup` and `GET /my-runs` to the loads
+> function, and a new stops function (`POST /stops/{id}/deliver`) with its own role. The loads, requests and
+> stops roles can now also read the Organisations table in a batch, so matching skips suspended shelters.
+> No new commands: run section "Deploy" again with the same `sam deploy`. To check "two phones race, one
+> wins", sign in on two phones as the two demo volunteers (after `seed.py --reset`) and claim the same load
+> at the same time. Or, from a computer, run `scripts/race.py` with `RACE_API_URL`, `RACE_TOKEN_A`,
+> `RACE_TOKEN_B` and `RACE_LOAD_ID` set in the environment (see the top of that file). Nothing in Stage 4
+> has been run against AWS.
 
 > Stage 3 adds four Lambda functions (orgs, stock, requests, admin) and their roles to `template.yaml`, and
 > widens `me`. No new commands: run section "Deploy" again with the same `sam deploy`. Then, as the admin
