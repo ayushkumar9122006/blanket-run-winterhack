@@ -40,6 +40,7 @@ One example of each. Lists come back as `{"loads": [...]}`, `{"requests": [...]}
 ```json
 {"ref": "u_7f3k2q", "role": "volunteer", "status": "ACTIVE", "display_name": "Asha", "language": "en", "org_id": null}
 ```
+The server also stores `active_load_id` (the volunteer's one active load, or empty); it is not sent to the browser.
 `role` is one of `volunteer`, `shelter`, `keeper` or `admin`. `status` is `ACTIVE` or `SUSPENDED`. `language` is `en` or `hi`.
 
 **Org**
@@ -57,11 +58,12 @@ One example of each. Lists come back as `{"loads": [...]}`, `{"requests": [...]}
 ```json
 {"load_id": "ld_91", "point_id": "org_c1", "point_name": "Gandhi Maidan Point", "item": "blanket", "size_label": "double",
  "size": 20, "delivered": 0, "assigned": 20, "unassigned": 0, "returned": 0,
- "status": "IN_TRANSIT", "volunteer_ref": "u_7f3k2q", "return_requested": false, "help_requested": false,
+ "status": "IN_TRANSIT", "volunteer_ref": "u_7f3k2q", "return_requested": false, "help_requested": false, "rejected_request_ids": [],
  "claimed_at": "2026-12-18T10:00:00Z", "picked_up_at": "2026-12-18T10:20:00Z", "version": 4, "stops": []}
 ```
 Always `size = delivered + assigned + unassigned + returned`. `assigned` counts PROPOSED and CONFIRMED stops.
-`stops` holds Stop objects in route order.
+`stops` holds Stop objects in route order. `rejected_request_ids` lists requests that are never matched to
+this load again automatically (rejected, expired or part-delivered). `help_requested` flags the load to the admin.
 
 **Request**
 ```json
@@ -134,15 +136,15 @@ Always `needed = delivered + reserved + open`. `urgency` is one of `tonight`, `t
 | Call | Body | Returns |
 | --- | --- | --- |
 | `GET /loads` | | AVAILABLE loads that match an open request, each with `match_qty` and `distance_km` |
-| `POST /loads/{id}/claim` | | Load with CONFIRMED stops. Gives 409 `ALREADY_CLAIMED`, `ACTIVE_LOAD_EXISTS` or `NOTHING_MATCHES` |
+| `POST /loads/{id}/claim` | | Load with CONFIRMED stops. Gives 409 `ALREADY_CLAIMED`, `ACTIVE_LOAD_EXISTS` (the profile's `active_load_id` is already set) or `NOTHING_MATCHES` |
 | `POST /loads/{id}/release` | | Load (AVAILABLE). Only before pickup |
 | `POST /loads/{id}/pickup` | | Load (IN_TRANSIT) |
 | `POST /loads/{id}/hold` | `{"help"?: true}` | Load. Keeps `unassigned` items safely. `help` flags the load to the admin |
 | `POST /loads/{id}/return` | | Load with `return_requested: true` |
 | `GET /my-runs` | | `{"active": Load or null, "past": [...]}` |
 | `POST /stops/{id}/accept` | | Load. The PROPOSED stop becomes CONFIRMED |
-| `POST /stops/{id}/reject` | | Load. The reservation is freed and the next match is offered |
-| `POST /stops/{id}/deliver` | `{"qty"}` | Load. A part delivery sends the remainder to `unassigned` |
+| `POST /stops/{id}/reject` | | Load. Works on a PROPOSED stop, or on a CONFIRMED stop after pickup. The quantity becomes `unassigned`, the reservation is freed, the request is added to `rejected_request_ids`, and the next match is offered |
+| `POST /stops/{id}/deliver` | `{"qty"}` | Load. A part delivery sends the remainder to `unassigned`, frees the rest of the reservation, adds the request to `rejected_request_ids`, and offers the remainder elsewhere |
 
 ### Admin
 | Call | Body | Returns |

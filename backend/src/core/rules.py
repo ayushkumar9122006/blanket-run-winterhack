@@ -1,0 +1,838 @@
+"""Blanket Run business rules as plain functions (PLAN.md section 3).
+
+Every write takes an `actor` (who is calling, as the server knows it) and an idempotency `key`.
+Each write is one DynamoDB transaction with conditions on status and version, retried by db.run.
+Freeing items and matching them again are two transactions: if the second one fails, the items
+are safely `unassigned` and the sweeper tries again.
+"""
+
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from . import ledger, matching
+from .db import Tx, audit_id, batch_get, get, query_index, run
+from .errors import RuleError, StaleRead
+
+ITEMS = {"blanket": ("single", "double"), "jacket": ("child", "S", "M", "L", "XL")}
+URGENCIES = ("tonight", "this_week", "later")
+MAX_QTY = 500
+STOP_LIMIT = 3
+ACTIVE = ("PROPOSED", "CONFIRMED")
+CLAIM_TIMEOUT = timedelta(minutes=90)
+PROPOSAL_TIMEOUT = timedelta(minutes=15)
+STUCK_AFTER = timedelta(hours=4)
+NOTICE_LIFETIME = timedelta(days=7)
+
+
+@dataclass(frozen=True)
+class Actor:
+    user_id: str
+    ref: str
+    role: str
+    org_id: str | None = None
+
+
+SYSTEM = Actor("system", "system", "system")
+
+
+# ---------- small helpers ----------
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+def iso(moment):
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_time(text):
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def new_id(prefix):
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def check_qty(value, field):
+    if type(value) is not int or not 1 <= value <= MAX_QTY:
+        raise RuleError("INVALID", f"{field} must be a whole number from 1 to {MAX_QTY}.")
+
+
+def check_item(item, size_label, allow_any=False):
+    sizes = ITEMS.get(item)
+    if sizes is None:
+        raise RuleError("INVALID", "Item must be blanket or jacket.")
+    if size_label not in sizes and not (allow_any and size_label == "any"):
+        raise RuleError("INVALID", f"Size for {item} must be one of: {', '.join(sizes)}.")
+
+
+def must_get(db, table, what, **key):
+    item = get(db, table, **key)
+    if item is None:
+        raise RuleError("NOT_FOUND", f"This {what} does not exist. Refresh the page.")
+    return item
+
+
+def require_role(actor, *roles):
+    if actor.role not in roles:
+        raise RuleError("FORBIDDEN", "Your account cannot do this.")
+
+
+def require_org(db, actor, org_type):
+    org = get(db, "Organisations", org_id=actor.org_id) if actor.org_id else None
+    if not org or org["type"] != org_type or org["status"] != "APPROVED":
+        raise RuleError("FORBIDDEN", "Your organisation is not approved yet. Wait for an admin.")
+    return org
+
+
+def require_owner(actor, load):
+    if actor is not SYSTEM and load.get("volunteer_ref") != actor.ref:
+        raise RuleError("FORBIDDEN", "This is not your load.")
+
+
+def wrong_status(message, current=None):
+    return RuleError("WRONG_STATUS", message, current)
+
+
+def load_actor(db, user_id):
+    """The server's view of the caller. Never built from anything the browser sends."""
+    profile = get(db, "Profiles", user_id=user_id)
+    if profile is None:
+        raise RuleError("FORBIDDEN", "Sign in again to create your profile.")
+    if profile["status"] == "SUSPENDED":
+        raise RuleError("SUSPENDED", "Your account is suspended. Contact the admin.")
+    return Actor(user_id, profile["ref"], profile["role"], profile.get("org_id"))
+
+
+def profile_by_ref(db, ref):
+    for hit in query_index(db, "Profiles", "by_ref", "ref", ref):
+        profile = get(db, "Profiles", user_id=hit["user_id"])
+        if profile and profile["ref"] == ref:
+            return profile
+    return None
+
+
+def stops_of(db, stop_ids):
+    found = batch_get(db, "Stops", "stop_id", stop_ids)
+    return [found[i] for i in stop_ids if i in found]
+
+
+def active_stops(stops):
+    return [s for s in stops if s["status"] in ACTIVE]
+
+
+def load_view(db, load_id):
+    load = get(db, "Loads", load_id=load_id)
+    if load is not None:
+        load["stops"] = stops_of(db, load["stop_ids"])
+    return load
+
+
+def request_view(db, request_id):
+    request = get(db, "Requests", request_id=request_id)
+    if request is not None:
+        request["open"] = ledger.request_open(request)
+    return request
+
+
+def stock_view(db, point_id, item, size_label):
+    row = get(db, "Stock", point_id=point_id, item_size=f"{item}#{size_label}")
+    return {"item": item, "size_label": size_label, "qty": row["qty"] if row else 0}
+
+
+# ---------- pieces of a transaction ----------
+
+def request_changes(request, reserved=0, delivered=0, needed=None, cancelled=None, add_stop=None):
+    new = {
+        "needed": request["needed"] if needed is None else needed,
+        "reserved": request["reserved"] + reserved,
+        "delivered": request["delivered"] + delivered,
+    }
+    ledger.check_request({**request, **new})
+    is_cancelled = request.get("cancelled", False) if cancelled is None else cancelled
+    new["status"] = ledger.request_status(new["needed"], new["reserved"], new["delivered"], is_cancelled)
+    new["cancelled"] = is_cancelled
+    if add_stop:
+        new["stop_ids"] = request["stop_ids"] + [add_stop]
+    return new
+
+
+def load_changes(load, size=0, delivered=0, assigned=0, unassigned=0, returned=0, **fields):
+    new = {"size": load["size"] + size, "delivered": load["delivered"] + delivered,
+           "assigned": load["assigned"] + assigned, "unassigned": load["unassigned"] + unassigned,
+           "returned": load["returned"] + returned}
+    ledger.check_load({**load, **new})
+    new.update(fields)
+    return new
+
+
+def new_stop(load, request, qty, status, now):
+    stop = {"stop_id": new_id("st"), "load_id": load["load_id"], "request_id": request["request_id"],
+            "shelter_name": request["org_name"], "area": request["area"],
+            "lat": request["lat"], "lng": request["lng"], "qty": qty, "delivered_qty": 0,
+            "status": status, "created_at": iso(now), "version": 1}
+    if status == "PROPOSED":
+        stop["expires_at"] = iso(now + PROPOSAL_TIMEOUT)
+    return stop
+
+
+def add_audit(tx, log_id, actor, action, entity, entity_id, before, after, now):
+    tx.put("AuditLog", {"log_id": log_id, "actor_ref": actor.ref, "action": action, "entity": entity,
+                        "entity_id": entity_id, "before": before, "after": after, "at": iso(now)})
+
+
+def add_notice(tx, user_ref, kind, data, now):
+    tx.put("Notices", {"user_ref": user_ref, "notice_id": f"{iso(now)}#{uuid.uuid4().hex[:8]}",
+                       "type": kind, "data": data, "read": False, "created_at": iso(now),
+                       "ttl": int((now + NOTICE_LIFETIME).timestamp())})
+
+
+def change_stock(tx, point_id, item, size_label, delta):
+    """ADD is safe without a version check. Taking items out also needs enough stock."""
+    names = {"#qty": "qty", "#version": "version", "#item": "item", "#size": "size_label"}
+    values = {":d": delta, ":one": 1, ":item": item, ":size": size_label}
+    condition = None
+    if delta < 0:
+        values[":need"] = -delta
+        condition = "#qty >= :need"
+    tx.update("Stock", {"point_id": point_id, "item_size": f"{item}#{size_label}"},
+              "SET #item = :item, #size = :size ADD #qty :d, #version :one", names, values, condition)
+
+
+def set_active_load(tx, user_id, load_id):
+    # Fix 1: one volunteer can never hold two loads, because this condition is part of the claim.
+    tx.update("Profiles", {"user_id": user_id}, "SET #a = :load",
+              {"#a": "active_load_id", "#status": "status"}, {":load": load_id, ":active": "ACTIVE"},
+              condition="attribute_not_exists(#a) AND #status = :active")
+
+
+def clear_active_load(tx, user_id, load_id):
+    tx.update("Profiles", {"user_id": user_id}, "REMOVE #a", {"#a": "active_load_id"},
+              {":load": load_id}, condition="#a = :load")
+
+
+def clear_volunteer(db, tx, actor, load):
+    """Clear active_load_id of the load's volunteer in this transaction."""
+    if actor.role == "volunteer":
+        user_id = actor.user_id
+    else:
+        profile = profile_by_ref(db, load["volunteer_ref"])
+        if profile is None or profile.get("active_load_id") != load["load_id"]:
+            return
+        user_id = profile["user_id"]
+    clear_active_load(tx, user_id, load["load_id"])
+
+
+def with_rejected(load, request_id):
+    """The load's rejected list plus this request: never matched to this load again automatically."""
+    rejected = load["rejected_request_ids"]
+    return rejected if request_id in rejected else rejected + [request_id]
+
+
+def cancel_stop(tx, stop):
+    tx.versioned("Stops", {"stop_id": stop["stop_id"]}, stop, {"status": "CANCELLED"}, remove=["expires_at"])
+
+
+def candidates(db, load, origin, exclude):
+    hits = query_index(db, "Requests", "by_item", "item", load["item"])
+    requests = batch_get(db, "Requests", "request_id", [h["request_id"] for h in hits]).values()
+    return matching.rank_requests(requests, load["item"], load["size_label"], origin, exclude)
+
+
+def point_origin(load):
+    return (load["point_lat"], load["point_lng"])
+
+
+def default_origin(load, stops):
+    """Before pickup, measure from the collection point. After, from the latest stop's shelter."""
+    if load["status"] != "IN_TRANSIT" or not stops:
+        return point_origin(load)
+    return (stops[-1]["lat"], stops[-1]["lng"])
+
+
+# ---------- keeper and shelter ----------
+
+def add_stock(db, actor, key, item, size_label, add, now=None):
+    now = now or utcnow()
+    require_role(actor, "keeper")
+    check_item(item, size_label)
+    check_qty(add, "add")
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        org = require_org(db, actor, "collection_point")
+        tx = Tx(db)
+        change_stock(tx, org["org_id"], item, size_label, add)
+        add_audit(tx, log_id, actor, "STOCK_ADDED", "stock", f"{org['org_id']}#{item}#{size_label}",
+                  None, {"add": add}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: stock_view(db, actor.org_id, item, size_label))
+
+
+def create_load(db, actor, key, item, size_label, size, now=None):
+    now = now or utcnow()
+    require_role(actor, "keeper")
+    check_item(item, size_label)
+    check_qty(size, "size")
+    log_id = idempotent_id(actor, key)
+    load_id = new_id("ld")
+
+    def build(log_id):
+        org = require_org(db, actor, "collection_point")
+        if stock_view(db, org["org_id"], item, size_label)["qty"] < size:
+            raise RuleError("NOT_ENOUGH_STOCK", "There is not enough stock for this load. Make a smaller load.")
+        tx = Tx(db)
+        change_stock(tx, org["org_id"], item, size_label, -size)  # taken from stock in the same transaction
+        tx.put("Loads", {
+            "load_id": load_id, "point_id": org["org_id"], "point_name": org["name"],
+            "point_lat": org["lat"], "point_lng": org["lng"], "item": item, "size_label": size_label,
+            "size": size, "delivered": 0, "assigned": 0, "unassigned": size, "returned": 0,
+            "status": "AVAILABLE", "return_requested": False, "help_requested": False,
+            "rejected_request_ids": [], "stop_ids": [], "created_at": iso(now), "version": 1})
+        add_audit(tx, log_id, actor, "LOAD_CREATED", "load", load_id, None, {"size": size}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: load_view(db, load_id) or _created_by(db, log_id, "Loads"))
+
+
+def create_request(db, actor, key, item, size_label, urgency, needed, now=None):
+    now = now or utcnow()
+    require_role(actor, "shelter")
+    check_item(item, size_label, allow_any=True)
+    check_qty(needed, "needed")
+    if urgency not in URGENCIES:
+        raise RuleError("INVALID", "Urgency must be tonight, this_week or later.")
+    log_id = idempotent_id(actor, key)
+    request_id = new_id("rq")
+
+    def build(log_id):
+        org = require_org(db, actor, "shelter")
+        tx = Tx(db)
+        tx.put("Requests", {
+            "request_id": request_id, "org_id": org["org_id"], "org_name": org["name"], "area": org["area"],
+            "lat": org["lat"], "lng": org["lng"], "item": item, "size_label": size_label, "urgency": urgency,
+            "needed": needed, "reserved": 0, "delivered": 0, "cancelled": False, "status": "OPEN",
+            "stop_ids": [], "created_at": iso(now), "version": 1})
+        add_audit(tx, log_id, actor, "REQUEST_CREATED", "request", request_id, None, {"needed": needed}, now)
+        return tx
+
+    result = run(db, log_id, build, lambda: request_view(db, request_id) or _created_by(db, log_id, "Requests"))
+    offer_held_items(db, result, now)
+    return result
+
+
+def _created_by(db, log_id, table):
+    """On a repeated key, find what the first call created."""
+    entry = get(db, "AuditLog", log_id=log_id)
+    if table == "Loads":
+        return load_view(db, entry["entity_id"])
+    return request_view(db, entry["entity_id"])
+
+
+def update_request(db, actor, key, request_id, needed=None, cancel=False, now=None):
+    """Reduce or cancel. Frees the extra: open need, PROPOSED stops, CONFIRMED stops not picked up,
+    then stops in transit, newest first. Then the freed items are matched again."""
+    now = now or utcnow()
+    require_role(actor, "shelter")
+    if (needed is None) == (not cancel):
+        raise RuleError("INVALID", "Send either needed or cancel, not both.")
+    if needed is not None:
+        check_qty(needed, "needed")
+    log_id = idempotent_id(actor, key)
+    touched = {}  # load_id -> origin for matching again
+
+    def build(log_id):
+        touched.clear()
+        request = must_get(db, "Requests", "request", request_id=request_id)
+        if request["org_id"] != actor.org_id:
+            raise RuleError("FORBIDDEN", "This request belongs to another shelter.")
+        if request["cancelled"]:
+            raise wrong_status("This request is already cancelled.", request)
+        target = request["delivered"] if cancel else needed
+        if target < request["delivered"]:
+            raise RuleError("NEED_BELOW_DELIVERED",
+                            f"{request['delivered']} items are already delivered. Ask for at least that many.",
+                            request)
+        to_free = max(0, request["needed"] - target - ledger.request_open(request))
+        tx = Tx(db)
+        freed = 0
+        for stop, load in _stops_to_cut(db, request):
+            if freed == to_free:
+                break
+            cut = min(stop["qty"], to_free - freed)
+            freed += cut
+            if cut == stop["qty"]:
+                cancel_stop(tx, stop)
+            else:
+                tx.versioned("Stops", {"stop_id": stop["stop_id"]}, stop, {"qty": stop["qty"] - cut})
+            tx.versioned("Loads", {"load_id": load["load_id"]}, load,
+                         load_changes(load, assigned=-cut, unassigned=cut))
+            add_notice(tx, load["volunteer_ref"], "ROUTE_CHANGED",
+                       {"load_id": load["load_id"], "request_id": request_id,
+                        "old_qty": stop["qty"], "new_qty": stop["qty"] - cut}, now)
+            touched[load["load_id"]] = (request["lat"], request["lng"]) if load["status"] == "IN_TRANSIT" else None
+        tx.versioned("Requests", {"request_id": request_id}, request,
+                     request_changes(request, reserved=-freed, needed=target, cancelled=cancel or None))
+        add_audit(tx, log_id, actor, "REQUEST_CANCELLED" if cancel else "REQUEST_REDUCED", "request",
+                  request_id, {"needed": request["needed"]}, {"needed": target}, now)
+        return tx
+
+    result = run(db, log_id, build, lambda: request_view(db, request_id))
+    for load_id, origin in touched.items():
+        offer_unassigned(db, load_id, origin, now)
+    offer_held_items(db, result, now)  # in case the need went up
+    return result
+
+
+def _stops_to_cut(db, request):
+    """Active stops of a request with their loads, in the order the extra is freed."""
+    stops = active_stops(stops_of(db, request["stop_ids"]))
+    loads = batch_get(db, "Loads", "load_id", [s["load_id"] for s in stops])
+    newest_first = list(reversed(stops))
+
+    def group(stop):
+        if stop["status"] == "PROPOSED":
+            return 0
+        return 1 if loads[stop["load_id"]]["status"] == "CLAIMED" else 2
+
+    return [(s, loads[s["load_id"]]) for s in sorted(newest_first, key=group)]
+
+
+def confirm_return(db, actor, key, load_id, now=None):
+    now = now or utcnow()
+    require_role(actor, "keeper")
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        require_org(db, actor, "collection_point")
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        if load["point_id"] != actor.org_id:
+            raise RuleError("FORBIDDEN", "This load belongs to another collection point.")
+        if load["status"] != "IN_TRANSIT" or not load["return_requested"]:
+            raise wrong_status("No return is waiting for this load.", load)
+        qty = load["unassigned"]
+        tx = Tx(db)
+        change_stock(tx, load["point_id"], load["item"], load["size_label"], qty)
+        changes = load_changes(load, unassigned=-qty, returned=qty, return_requested=False)
+        if changes["assigned"] == 0:
+            changes["status"] = "CLOSED"
+            clear_volunteer(db, tx, actor, load)
+        tx.versioned("Loads", {"load_id": load_id}, load, changes)
+        add_notice(tx, load["volunteer_ref"], "RETURN_CONFIRMED", {"load_id": load_id, "qty": qty}, now)
+        add_audit(tx, log_id, actor, "RETURN_CONFIRMED", "load", load_id, {"returned": load["returned"]},
+                  {"returned": changes["returned"]}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+# ---------- volunteer ----------
+
+def claim(db, actor, key, load_id, now=None):
+    now = now or utcnow()
+    require_role(actor, "volunteer")
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        if load["status"] != "AVAILABLE":
+            raise RuleError("ALREADY_CLAIMED", "Another volunteer claimed this load. Pick another one.")
+        profile = must_get(db, "Profiles", "profile", user_id=actor.user_id)
+        if profile.get("active_load_id"):
+            raise RuleError("ACTIVE_LOAD_EXISTS", "You already have a load. Finish or release it first.")
+        ranked = candidates(db, load, point_origin(load), set(load["rejected_request_ids"]))
+        plan = matching.plan_stops(load["unassigned"], ranked, STOP_LIMIT)
+        if not plan:
+            if get(db, "Loads", load_id=load_id)["version"] != load["version"]:
+                raise StaleRead("the load changed while we matched; read again")  # likely claimed
+            raise RuleError("NOTHING_MATCHES", "No shelter needs this load right now. Pick another one.")
+        tx = Tx(db)
+        stops = [new_stop(load, request, qty, "CONFIRMED", now) for request, qty in plan]
+        for stop, (request, qty) in zip(stops, plan):
+            tx.put("Stops", stop)
+            tx.versioned("Requests", {"request_id": request["request_id"]}, request,
+                         request_changes(request, reserved=qty, add_stop=stop["stop_id"]))
+        matched = sum(qty for _, qty in plan)
+        rest = load["unassigned"] - matched
+        if rest:  # the part nobody needs goes back to stock and the load shrinks
+            change_stock(tx, load["point_id"], load["item"], load["size_label"], rest)
+        tx.versioned("Loads", {"load_id": load_id}, load, load_changes(
+            load, size=-rest, assigned=matched, unassigned=-load["unassigned"], status="CLAIMED",
+            volunteer_ref=actor.ref, claimed_at=iso(now),
+            stop_ids=load["stop_ids"] + [s["stop_id"] for s in stops]))
+        set_active_load(tx, actor.user_id, load_id)
+        add_audit(tx, log_id, actor, "LOAD_CLAIMED", "load", load_id, {"status": "AVAILABLE"},
+                  {"status": "CLAIMED", "assigned": matched, "returned_to_stock": rest}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+def release(db, actor, key, load_id, now=None):
+    """Give a claimed load back before pickup. Also used by the sweeper."""
+    now = now or utcnow()
+    if actor is not SYSTEM:
+        require_role(actor, "volunteer")
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        require_owner(actor, load)
+        if load["status"] != "CLAIMED":
+            raise wrong_status("Only a load that is not picked up yet can be released.", load)
+        stops = active_stops(stops_of(db, load["stop_ids"]))
+        requests = batch_get(db, "Requests", "request_id", [s["request_id"] for s in stops])
+        tx = Tx(db)
+        for stop in stops:
+            cancel_stop(tx, stop)
+            request = requests[stop["request_id"]]
+            tx.versioned("Requests", {"request_id": request["request_id"]}, request,
+                         request_changes(request, reserved=-stop["qty"]))
+        tx.versioned("Loads", {"load_id": load_id}, load,
+                     load_changes(load, assigned=-load["assigned"], unassigned=load["assigned"],
+                                  status="AVAILABLE"),
+                     remove=["volunteer_ref", "claimed_at"])
+        clear_volunteer(db, tx, actor, load)
+        if actor is SYSTEM:
+            add_notice(tx, load["volunteer_ref"], "CLAIM_RELEASED", {"load_id": load_id}, now)
+        add_audit(tx, log_id, actor, "CLAIM_RELEASED", "load", load_id, {"status": "CLAIMED"},
+                  {"status": "AVAILABLE"}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+def pickup(db, actor, key, load_id, now=None):
+    now = now or utcnow()
+    require_role(actor, "volunteer")
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        require_owner(actor, load)
+        if load["status"] != "CLAIMED":
+            raise wrong_status("This load cannot be picked up now.", load)
+        tx = Tx(db)
+        tx.versioned("Loads", {"load_id": load_id}, load, {"status": "IN_TRANSIT", "picked_up_at": iso(now)})
+        add_audit(tx, log_id, actor, "LOAD_PICKED_UP", "load", load_id, {"status": "CLAIMED"},
+                  {"status": "IN_TRANSIT"}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+def accept(db, actor, key, stop_id, now=None):
+    now = now or utcnow()
+    require_role(actor, "volunteer")
+    log_id = idempotent_id(actor, key)
+    load_id = must_get(db, "Stops", "stop", stop_id=stop_id)["load_id"]
+
+    def build(log_id):
+        stop = must_get(db, "Stops", "stop", stop_id=stop_id)
+        require_owner(actor, must_get(db, "Loads", "load", load_id=load_id))
+        if stop["status"] != "PROPOSED" or parse_time(stop["expires_at"]) <= now:
+            raise wrong_status("This offer is no longer open. Check your run for the latest stops.", stop)
+        tx = Tx(db)
+        tx.versioned("Stops", {"stop_id": stop_id}, stop, {"status": "CONFIRMED"}, remove=["expires_at"])
+        add_audit(tx, log_id, actor, "STOP_ACCEPTED", "stop", stop_id, {"status": "PROPOSED"},
+                  {"status": "CONFIRMED"}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+def reject(db, actor, key, stop_id, now=None):
+    """Fix 2: works on a PROPOSED stop, and on a CONFIRMED stop after pickup."""
+    require_role(actor, "volunteer")
+    return _drop_stop(db, actor, idempotent_id(actor, key), stop_id, now or utcnow(), expired=False)
+
+
+def _drop_stop(db, actor, log_id, stop_id, now, expired):
+    """Cancel a stop: its quantity becomes unassigned, the reservation is freed, and the request is
+    never offered to this load again. Then the items are matched again."""
+    first = must_get(db, "Stops", "stop", stop_id=stop_id)
+    load_id = first["load_id"]
+
+    def build(log_id):
+        stop = must_get(db, "Stops", "stop", stop_id=stop_id)
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        require_owner(actor, load)
+        if expired:
+            if stop["status"] != "PROPOSED" or parse_time(stop["expires_at"]) > now:
+                return None
+        elif not (stop["status"] == "PROPOSED"
+                  or (stop["status"] == "CONFIRMED" and load["status"] == "IN_TRANSIT")):
+            raise wrong_status("Only an offered stop, or a confirmed stop after pickup, can be rejected. "
+                               "Before pickup, release the load instead.", stop)
+        request = must_get(db, "Requests", "request", request_id=stop["request_id"])
+        tx = Tx(db)
+        cancel_stop(tx, stop)
+        tx.versioned("Requests", {"request_id": request["request_id"]}, request,
+                     request_changes(request, reserved=-stop["qty"]))
+        tx.versioned("Loads", {"load_id": load_id}, load, load_changes(
+            load, assigned=-stop["qty"], unassigned=stop["qty"],
+            rejected_request_ids=with_rejected(load, request["request_id"])))
+        if expired:
+            add_notice(tx, load["volunteer_ref"], "PROPOSAL_EXPIRED",
+                       {"load_id": load_id, "request_id": request["request_id"], "qty": stop["qty"]}, now)
+        add_audit(tx, log_id, actor, "PROPOSAL_EXPIRED" if expired else "STOP_REJECTED", "stop", stop_id,
+                  {"status": stop["status"]}, {"status": "CANCELLED"}, now)
+        return tx
+
+    run(db, log_id, build, lambda: None)
+    offer_unassigned(db, load_id, (first["lat"], first["lng"]), now)
+    return load_view(db, load_id)
+
+
+def deliver(db, actor, key, stop_id, qty, now=None):
+    """Fix 3: after a part delivery, the rest of the reservation is freed, the remainder becomes
+    unassigned and is matched again, and this request is not offered to this load again."""
+    now = now or utcnow()
+    require_role(actor, "volunteer")
+    check_qty(qty, "qty")
+    log_id = idempotent_id(actor, key)
+    first = must_get(db, "Stops", "stop", stop_id=stop_id)
+    load_id = first["load_id"]
+
+    def build(log_id):
+        stop = must_get(db, "Stops", "stop", stop_id=stop_id)
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        require_owner(actor, load)
+        if load["status"] != "IN_TRANSIT" or stop["status"] != "CONFIRMED":
+            raise wrong_status("This stop cannot be delivered now. Check your run for the latest stops.", stop)
+        if qty > stop["qty"]:
+            raise wrong_status(f"This stop now needs only {stop['qty']}. Deliver {stop['qty']} or fewer.", stop)
+        request = must_get(db, "Requests", "request", request_id=stop["request_id"])
+        remainder = stop["qty"] - qty
+        rejected = with_rejected(load, request["request_id"]) if remainder else load["rejected_request_ids"]
+        tx = Tx(db)
+        tx.versioned("Stops", {"stop_id": stop_id}, stop, {"status": "DELIVERED", "delivered_qty": qty})
+        tx.versioned("Requests", {"request_id": request["request_id"]}, request,
+                     request_changes(request, reserved=-stop["qty"], delivered=qty))
+        changes = load_changes(load, delivered=qty, assigned=-stop["qty"], unassigned=remainder,
+                               rejected_request_ids=rejected)
+        if changes["assigned"] == 0 and changes["unassigned"] == 0:
+            changes["status"] = "CLOSED"
+            clear_volunteer(db, tx, actor, load)
+        tx.versioned("Loads", {"load_id": load_id}, load, changes)
+        add_audit(tx, log_id, actor, "STOP_DELIVERED", "stop", stop_id, {"qty": stop["qty"]},
+                  {"delivered_qty": qty}, now)
+        return tx
+
+    run(db, log_id, build, lambda: None)
+    offer_unassigned(db, load_id, (first["lat"], first["lng"]), now)
+    return load_view(db, load_id)
+
+
+def hold(db, actor, key, load_id, help=False, now=None):
+    now = now or utcnow()
+    require_role(actor, "volunteer")
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        require_owner(actor, load)
+        if load["status"] != "IN_TRANSIT":
+            raise wrong_status("Only a load on the road can be held.", load)
+        tx = Tx(db)
+        tx.versioned("Loads", {"load_id": load_id}, load, {"help_requested": True} if help else {})
+        add_audit(tx, log_id, actor, "LOAD_HELD", "load", load_id, None, {"help": bool(help)}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+def request_return(db, actor, key, load_id, now=None):
+    now = now or utcnow()
+    require_role(actor, "volunteer")
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        require_owner(actor, load)
+        if load["status"] != "IN_TRANSIT" or load["unassigned"] == 0 or load["return_requested"]:
+            raise wrong_status("There are no unassigned items to return.", load)
+        tx = Tx(db)
+        tx.versioned("Loads", {"load_id": load_id}, load, {"return_requested": True})
+        add_audit(tx, log_id, actor, "RETURN_REQUESTED", "load", load_id, None,
+                  {"qty": load["unassigned"]}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+# ---------- admin ----------
+
+def reassign(db, actor, key, load_id, request_id, qty, now=None):
+    """Propose unassigned items to a request the admin picks. May be a request the volunteer rejected."""
+    now = now or utcnow()
+    require_role(actor, "admin")
+    check_qty(qty, "qty")
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        request = must_get(db, "Requests", "request", request_id=request_id)
+        if load["status"] != "IN_TRANSIT" or load["return_requested"] or load["unassigned"] < qty:
+            raise wrong_status("Only unassigned items on the road, with no return requested, can be reassigned.",
+                               load)
+        if (request["item"] != load["item"] or not matching.size_fits(request["size_label"], load["size_label"])
+                or request["cancelled"] or ledger.request_open(request) < qty):
+            raise wrong_status("This request does not need that many of this item.", request)
+        active = active_stops(stops_of(db, load["stop_ids"]))
+        if len(active) >= STOP_LIMIT:
+            raise RuleError("TOO_MANY_STOPS", "This load already has 3 active stops.")
+        if any(s["request_id"] == request_id for s in active):
+            raise wrong_status("This load already has a stop for this request.", request)
+        stop = new_stop(load, request, qty, "PROPOSED", now)
+        tx = Tx(db)
+        tx.put("Stops", stop)
+        tx.versioned("Requests", {"request_id": request_id}, request,
+                     request_changes(request, reserved=qty, add_stop=stop["stop_id"]))
+        tx.versioned("Loads", {"load_id": load_id}, load, load_changes(
+            load, assigned=qty, unassigned=-qty, stop_ids=load["stop_ids"] + [stop["stop_id"]]))
+        add_notice(tx, load["volunteer_ref"], "STOP_PROPOSED", {"load_id": load_id, "stop_id": stop["stop_id"]}, now)
+        add_audit(tx, log_id, actor, "LOAD_REASSIGNED", "load", load_id, None,
+                  {"request_id": request_id, "qty": qty}, now)
+        return tx
+
+    return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+# ---------- matching unassigned items again ----------
+
+def offer_unassigned(db, load_id, origin=None, now=None, notify=True):
+    """Match a load's unassigned items. Safe to call at any time; it does nothing if nothing is unassigned.
+
+    Before pickup, new stops are CONFIRMED. Items still unmatched go back to stock, or, if no stop
+    is left at all, the whole load goes back on the shelf and the claim is released.
+    After pickup, new stops are PROPOSED and the volunteer must accept within 15 minutes.
+    """
+    now = now or utcnow()
+
+    def build(_):
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        before_pickup = load["status"] == "CLAIMED"
+        in_transit = load["status"] == "IN_TRANSIT" and not load["return_requested"]
+        if load["unassigned"] == 0 or not (before_pickup or in_transit):
+            return None
+        log_id = audit_id("system", f"offer:{load_id}:{load['version']}")
+        if get(db, "AuditLog", log_id=log_id):
+            return None
+        stops = stops_of(db, load["stop_ids"])
+        active = active_stops(stops)
+        exclude = set(load["rejected_request_ids"]) | {s["request_id"] for s in active}
+        start = origin or default_origin(load, stops)
+        plan = matching.plan_stops(load["unassigned"], candidates(db, load, start, exclude),
+                                   STOP_LIMIT - len(active))
+        if not plan and in_transit:
+            if not notify:
+                return None
+            tx = Tx(db)
+            add_notice(tx, load["volunteer_ref"], "NOTHING_MATCHES",
+                       {"load_id": load_id, "qty": load["unassigned"]}, now)
+            add_audit(tx, log_id, SYSTEM, "NOTHING_MATCHES", "load", load_id, None,
+                      {"unassigned": load["unassigned"]}, now)
+            return tx
+
+        tx = Tx(db)
+        new = [new_stop(load, r, q, "CONFIRMED" if before_pickup else "PROPOSED", now) for r, q in plan]
+        for stop, (request, qty) in zip(new, plan):
+            tx.put("Stops", stop)
+            tx.versioned("Requests", {"request_id": request["request_id"]}, request,
+                         request_changes(request, reserved=qty, add_stop=stop["stop_id"]))
+        placed = sum(q for _, q in plan)
+        stop_ids = load["stop_ids"] + [s["stop_id"] for s in new]
+        leftover = load["unassigned"] - placed
+        remove, action = [], "LOAD_REMATCHED"
+        if not before_pickup:
+            changes = load_changes(load, assigned=placed, unassigned=-placed, stop_ids=stop_ids)
+            add_notice(tx, load["volunteer_ref"], "STOP_PROPOSED",
+                       {"load_id": load_id, "stop_ids": [s["stop_id"] for s in new]}, now)
+        elif active or new:
+            if leftover:
+                change_stock(tx, load["point_id"], load["item"], load["size_label"], leftover)
+            changes = load_changes(load, size=-leftover, assigned=placed, unassigned=-load["unassigned"],
+                                   stop_ids=stop_ids)
+        else:
+            changes = load_changes(load, status="AVAILABLE")
+            remove, action = ["volunteer_ref", "claimed_at"], "CLAIM_RELEASED"
+            clear_volunteer(db, tx, SYSTEM, load)
+            add_notice(tx, load["volunteer_ref"], "CLAIM_RELEASED", {"load_id": load_id}, now)
+        tx.versioned("Loads", {"load_id": load_id}, load, changes, remove=remove)
+        add_audit(tx, log_id, SYSTEM, action, "load", load_id, {"unassigned": load["unassigned"]},
+                  {"placed": placed}, now)
+        return tx
+
+    return run(db, None, build, lambda: load_view(db, load_id))
+
+
+def offer_held_items(db, request, now):
+    """A new or bigger need: match items already on the road before loads on the shelf."""
+    if ledger.request_open(request) <= 0 or request["cancelled"]:
+        return
+    for hit in query_index(db, "Loads", "by_status", "status", "IN_TRANSIT"):
+        load = get(db, "Loads", load_id=hit["load_id"])
+        if (load and load["status"] == "IN_TRANSIT" and load["item"] == request["item"]
+                and load["unassigned"] > 0 and not load["return_requested"]
+                and request["request_id"] not in load["rejected_request_ids"]):
+            offer_unassigned(db, load["load_id"], None, now, notify=False)
+
+
+# ---------- sweeper ----------
+
+def sweep(db, now=None):
+    """Release old claims, expire old proposals, retry unmatched items, flag stuck loads.
+    Never releases a picked-up load."""
+    now = now or utcnow()
+    done = {"released": 0, "expired": 0, "flagged": 0}
+    for load in _loads_with_status(db, "CLAIMED"):
+        try:
+            if parse_time(load["claimed_at"]) + CLAIM_TIMEOUT < now:
+                release(db, SYSTEM, f"sweep-release:{load['load_id']}:{load['version']}", load["load_id"], now)
+                done["released"] += 1
+            elif load["unassigned"]:
+                offer_unassigned(db, load["load_id"], None, now)
+        except RuleError:
+            pass  # someone changed it meanwhile; the next sweep looks again
+    for load in _loads_with_status(db, "IN_TRANSIT"):
+        try:
+            for stop in active_stops(stops_of(db, load["stop_ids"])):
+                if stop["status"] == "PROPOSED" and parse_time(stop["expires_at"]) <= now:
+                    log_id = audit_id("system", f"sweep-expire:{stop['stop_id']}:{stop['version']}")
+                    _drop_stop(db, SYSTEM, log_id, stop["stop_id"], now, expired=True)
+                    done["expired"] += 1
+            offer_unassigned(db, load["load_id"], None, now, notify=False)
+            if parse_time(load["picked_up_at"]) + STUCK_AFTER < now and not load["help_requested"]:
+                _flag_stuck(db, load["load_id"], now)
+                done["flagged"] += 1
+        except RuleError:
+            pass
+    return done
+
+
+def _loads_with_status(db, status):
+    hits = query_index(db, "Loads", "by_status", "status", status)
+    loads = batch_get(db, "Loads", "load_id", [h["load_id"] for h in hits]).values()
+    return [load for load in loads if load["status"] == status]  # the index may lag
+
+
+def _flag_stuck(db, load_id, now):
+    def build(log_id):
+        load = must_get(db, "Loads", "load", load_id=load_id)
+        if load["status"] != "IN_TRANSIT" or load["help_requested"]:
+            return None
+        tx = Tx(db)
+        tx.versioned("Loads", {"load_id": load_id}, load, {"help_requested": True})
+        add_audit(tx, log_id, SYSTEM, "LOAD_STUCK", "load", load_id, None, {"help_requested": True}, now)
+        return tx
+
+    run(db, audit_id("system", f"sweep-stuck:{load_id}"), build, lambda: None)
+
+
+def idempotent_id(actor, key):
+    if not key:
+        raise RuleError("NO_IDEMPOTENCY_KEY", "Send an Idempotency-Key header with every change.")
+    return audit_id(actor.ref, key)

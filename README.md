@@ -25,11 +25,24 @@ Built for Winter Hacks 2026 (WeMakeDevs x AWS Builder Center).
 | `docs` | API contract, deploy steps, diagram |
 
 ## Running it
-Added in Stage 1 (backend tests) and Stage 2 (frontend and deploy).
+Backend rules and tests (Stage 1). The tests use DynamoDB Local in Docker, never a mock, and never
+touch AWS: they replace any AWS keys in the environment with dummy ones.
+
+```bash
+docker run -d -p 8000:8000 amazon/dynamodb-local
+```
+
+```bash
+cd backend && pip install -r requirements-dev.txt && python -m pytest -q
+```
+
+The rules live in `backend/src/core` (`rules.py`, `matching.py`, `ledger.py`) as plain functions with no
+Lambda handlers. Libraries so far: boto3 (Apache-2.0), pytest (MIT, tests only).
+Frontend and deploy steps come in Stage 2.
 
 ## Progress
 - [x] Stage 0. Contract: repo layout, `docs/API.md`, README, `.gitignore`, LICENSE
-- [ ] Stage 1. Core rules: matching, claim, pickup, deliver, reduce, split and return, as functions with tests
+- [x] Stage 1. Core rules: matching, claim, pickup, deliver, reduce, split and return, as functions with tests
 - [ ] Stage 2. Live skeleton: `template.yaml`, sign-in, `GET /me`, seeded data, `docs/DEPLOY.md`
 - [ ] Stage 3. Organisations, stock and requests
 - [ ] Stage 4. Volunteer run

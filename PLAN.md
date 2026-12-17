@@ -69,7 +69,10 @@ created as CONFIRMED, audit entry written. If less than the full load is matched
 stock and the load size shrinks in the same transaction. If nothing matches, the claim is refused.
 
 - A claim not picked up within 90 minutes is released by the sweeper.
-- A volunteer may hold one active load at a time.
+- A volunteer may hold one active load at a time. The claim transaction sets `active_load_id` on the
+  volunteer's profile, with the condition that it is empty. Release (by the volunteer or the sweeper) and
+  closing the load clear it in the same transaction. So two claims by one volunteer can never both win.
+- Requests in a load's `rejected_request_ids` are never matched to that load again automatically.
 
 ### When a shelter reduces or cancels
 The new need cannot be lower than what is already delivered. Free the extra quantity in this order:
@@ -77,15 +80,16 @@ open need, PROPOSED stops, CONFIRMED stops not picked up, then stops in transit 
 
 | Case | What happens |
 | --- | --- |
-| Before pickup | Cut or cancel the stop, re-match automatically, notify the volunteer. Unmatched items go back to stock. If no stop is left, the load becomes AVAILABLE |
+| Before pickup | Cut or cancel the stop, re-match automatically (new stops are CONFIRMED), notify the volunteer. If a stop is left, unmatched items go back to stock and the load shrinks. If no stop is left, the load becomes AVAILABLE with all its items and the claim is released |
 | After pickup | Load stays IN_TRANSIT. Freed items become `unassigned`. New stops are PROPOSED for them |
 | Need reduced, not cancelled | The stop stays for what is still needed. Only the extra is re-matched |
 | New stop proposed | Need is reserved for 15 minutes. The volunteer must accept |
-| Volunteer rejects, or 15 minutes pass | Reservation is freed. Offer the next match, never the same request again for this load |
+| Volunteer rejects, or 15 minutes pass | Reservation is freed. Offer the next match, never the same request again for this load (it goes into `rejected_request_ids`) |
+| Volunteer rejects a CONFIRMED stop after pickup | Same as above: the stop is cancelled, its quantity becomes `unassigned`, the reservation is freed, and it is matched again. Before pickup, use release instead |
 | Nothing matches | Volunteer chooses to hold safely or return to the collection point, or asks the admin |
 | Held items and a new request arrives | Match held items before loads on the shelf |
 | Return | Items stay `unassigned` with `return_requested` until the keeper confirms. Then stock goes up and `returned` goes up |
-| Part of a stop is handed over | Record the delivered part. The remainder becomes `unassigned`. Delivered items are never reassigned |
+| Part of a stop is handed over | Record the delivered part. The remainder becomes `unassigned` and is matched again. The stop's remaining reservation is freed, so that request's need is open again, but that request goes into `rejected_request_ids` and is not offered to this load again. Delivered items are never reassigned |
 | Delivery and cancellation at the same moment | Version conditions let one win. The other gets 409 and the true state |
 
 Freeing and re-matching are two transactions. If the second fails, items are safely `unassigned` and the
@@ -119,11 +123,11 @@ volunteer, because the items are physically with the first one.
 
 | Table | Key | Main fields |
 | --- | --- | --- |
-| Profiles | `user_id` (Cognito sub) | `ref` (random id), role, status, display_name, language, org_id |
+| Profiles | `user_id` (Cognito sub) | `ref` (random id), role, status, display_name, language, org_id, active_load_id |
 | Organisations | `org_id` | type, name, area, lat, lng, status, verified_how, applicant_ref |
 | Stock | `point_id`, `item_size` | qty, version |
-| Loads | `load_id` | point_id, item, size_label, size, delivered, assigned, unassigned, returned, status, volunteer_ref, return_requested, claimed_at, picked_up_at, version |
-| Requests | `request_id` | org_id, item, size_label, urgency, needed, reserved, delivered, status, created_at, version |
+| Loads | `load_id` | point_id, item, size_label, size, delivered, assigned, unassigned, returned, status, volunteer_ref, return_requested, help_requested, rejected_request_ids, stop_ids, claimed_at, picked_up_at, version |
+| Requests | `request_id` | org_id, item, size_label, urgency, needed, reserved, delivered, status, cancelled, stop_ids, created_at, version |
 | Stops | `stop_id` | load_id, request_id, qty, delivered_qty, status, expires_at, version |
 | Notices | `user_ref`, `notice_id` | type, data, read, ttl (7 days) |
 | AuditLog | `log_id` | actor_ref, action, entity, entity_id, before, after, at |
@@ -133,6 +137,9 @@ volunteer, because the items are physically with the first one.
   user still has items in transit.
 - Duplicate organisations: also write a key item made from the normalised name and area, with
   `attribute_not_exists`.
+- Loads keep a copy of the point's name and coordinates, and requests a copy of the shelter's, so matching
+  needs no extra reads. `stop_ids` lists every stop of a load or request, so stops are read consistently.
+- Indexes: Profiles `by_ref` (ref), Requests `by_item` (item, created_at), Loads `by_status` (status, load_id).
 - Request status shown to users: OPEN, PARTLY_COVERED, COVERED, MET, CANCELLED.
 - Items: blanket (single, double), jacket (child, S, M, L, XL), or `any` in a request. Quantity 1 to 500.
 
