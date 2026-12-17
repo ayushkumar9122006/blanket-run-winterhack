@@ -76,7 +76,7 @@ def seed_data(db, user_ids):
         rules.create_request(db, actor(key), f"seed-request-{key}", "blanket", "any", urgency, needed)
 
 
-# Cleared by --reset. Profiles and Organisations are kept (the sign-in accounts stay), see free_active_loads.
+# Cleared by --reset. The demo organisations and profiles stay (the sign-in accounts stay); other organisations go.
 RESET_TABLES = ("Loads", "Requests", "Stops", "Stock", "Notices", "AuditLog")
 
 
@@ -107,9 +107,43 @@ def clear_demo_data(db):
     return removed
 
 
+def remove_other_orgs(db):
+    """Delete every organisation that is not one of the demo ones (applications, approved, rejected, and the
+    name-and-area lock items that stop duplicates). Returns how many items were removed."""
+    keys = [k for k in _scan_keys(db, "Organisations") if k["org_id"] not in ORGS]
+    with db.table("Organisations").batch_writer() as batch:
+        for key in keys:
+            batch.delete_item(Key=key)
+    return len(keys)
+
+
+def free_applicants(db):
+    """Let volunteers apply again. A person whose organisation was removed goes back to being a plain volunteer,
+    and the 'already applied' mark is cleared. Admins and the demo profiles are not touched here."""
+    changed = 0
+    kwargs = {"ConsistentRead": True, "ProjectionExpression": "user_id, org_id, application_org_id"}
+    for profile in db.table("Profiles").scan(**kwargs)["Items"]:
+        org_id, applied = profile.get("org_id"), profile.get("application_org_id")
+        if org_id and org_id not in ORGS:
+            expression = "SET #role = :vol REMOVE org_id, application_org_id"
+            db.table("Profiles").update_item(Key={"user_id": profile["user_id"]}, UpdateExpression=expression,
+                                             ExpressionAttributeNames={"#role": "role"},
+                                             ExpressionAttributeValues={":vol": "volunteer"})
+        elif applied:
+            db.table("Profiles").update_item(Key={"user_id": profile["user_id"]},
+                                             UpdateExpression="REMOVE application_org_id")
+        else:
+            continue
+        changed += 1
+    return changed
+
+
 def reset_demo(db, user_ids):
-    """Back to the start of the demo story. The people stay; the demo organisations and profiles are put right."""
+    """Back to the start of the demo story. The people stay; the demo organisations and profiles are put right,
+    organisations that are not demo ones are removed, and volunteers can apply again."""
     removed = clear_demo_data(db)
+    removed["Organisations (not demo)"] = remove_other_orgs(db)
+    removed["Profiles (applications cleared)"] = free_applicants(db)
     for key, (role, org_id, name) in PEOPLE.items():  # a suspended or edited demo profile starts fresh too
         db.table("Profiles").delete_item(Key={"user_id": user_ids[key]})
     seed_data(db, user_ids)
@@ -121,6 +155,7 @@ def ask_to_confirm(stack, region, read=input, show=print):
     show(f"Stack:  {stack}")
     show(f"Region: {region}")
     show("This deletes every load, request, stop, stock count, notice and audit entry in that stack,")
+    show("and every organisation that is not a demo one (volunteers can apply again),")
     show("and puts the demo story back at the start. Sign-in accounts are kept.")
     return read(f"Type the stack name ({stack}) to continue, or press Enter to cancel: ").strip() == stack
 

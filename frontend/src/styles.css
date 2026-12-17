@@ -12,7 +12,7 @@ form { display: grid; gap: 14px; }
 button { font: inherit; min-height: 48px; border-radius: 8px; cursor: pointer; }
 button.primary { background: #7a2e12; color: #fff; border: 0; font-weight: 700; }
 button:disabled { opacity: 0.6; }
-button.link { background: none; border: 0; color: #7a2e12; text-decoration: underline; padding: 8px 0; }
+button.link { display: block; background: none; border: 0; color: #7a2e12; text-decoration: underline; padding: 8px 0; margin: 4px 0; text-align: start; line-height: 1.5; }
 button:focus-visible, input:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
 .notice { background: #fff3cd; border: 2px solid #8a6d00; padding: 10px 12px; border-radius: 8px; }
 .loads { list-style: none; padding: 0; display: grid; gap: 12px; }

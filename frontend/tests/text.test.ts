@@ -46,3 +46,8 @@ test("blanks are filled, and sizes and times follow the language", () => {
   setLang("en");
   assert.equal(timeLeftWords(45), "45 s");
 });
+
+test("the name Blanket Run is the same in English and Hindi", () => {
+  assert.equal(TEXT.en["app.name"], "Blanket Run");
+  assert.equal(TEXT.hi["app.name"], "Blanket Run");
+});

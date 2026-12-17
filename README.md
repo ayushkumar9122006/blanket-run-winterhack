@@ -29,7 +29,7 @@ Backend rules and tests (Stage 1). The tests use DynamoDB Local in Docker, never
 touch AWS: they replace any AWS keys in the environment with dummy ones.
 
 ```bash
-docker run -d -p 8000:8000 amazon/dynamodb-local
+docker run -d --rm -p 127.0.0.1:8000:8000 amazon/dynamodb-local
 ```
 
 ```bash
@@ -57,7 +57,7 @@ The claim race on DynamoDB Local, without AWS (Stage 4): `python3 scripts/race.p
 screenshots of the volunteer screens, made from mock data, are in `docs/screens/`. Stage 5 adds the mock
 modes `volunteer-changed`, `volunteer-nomatch` and `keeper-return`.
 
-Deploying to AWS, the demo data and deleting everything: see `docs/DEPLOY.md`. The libraries and their
+Running on your own computer with no AWS: see `docs/LOCAL.md`. Deploying to AWS, the demo data and deleting everything: see `docs/DEPLOY.md`. The libraries and their
 licences are listed in `WRITEUP.md`.
 
 ## Progress
@@ -68,6 +68,7 @@ licences are listed in `WRITEUP.md`.
 - [~] Stage 4. Volunteer run: claim, release, pickup, deliver and `GET /my-runs`, the Claim and My run screens, `scripts/race.py`, and three fixes (suspended shelters skipped in matching, list or object input gives 400, one Idempotency-Key per retried action). Built and tested locally on DynamoDB Local; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
 - [~] Stage 5. Mid-route changes: accept, reject, hold, return, confirm-return, `GET /notices`, the sweeper every 5 minutes, the "Your route changed" card, the keeper's returned-items list, "Promised" before pickup, and the delivery form following a changed quantity. Built and tested locally on DynamoDB Local and with mock screens (`docs/screens/stage5-*.png`); not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
 - [~] Stage 6. Admin and polish: `GET /dashboard`, `GET /audit`, `POST /loads/{id}/reassign` (admin only, 403 for everyone else, tested), `PATCH /me` for the screen language, the admin screen (totals, load ledger, loads needing help with a reassign form, approvals, history), `seed.py --reset`, spacing and logo polish, Hindi and English on sign-in, volunteer and shelter screens (all text in `frontend/src/text.ts`). Built and tested locally on DynamoDB Local and with mock screens at 360 px (`docs/screens/stage6-*.png`); not yet deployed. Run `sam deploy` first (new routes and roles), then `seed.py --reset` (a team member runs `docs/DEPLOY.md`, then ticks this)
+- [x] Local mode (extra, no stage number). `python3 scripts/local.py` runs the real handlers, DynamoDB Local, the demo and the website on a Mac with no AWS; demo-user sign-in only in the local build; two phones on the same Wi-Fi; `--reset`; the full story is tested over HTTP. See `docs/LOCAL.md`. Also fixed: Hindi links run together, the name "Blanket Run" in both languages, reset removes non-demo organisations and lets volunteers apply again
 - [ ] Stage 7. Security pass
 - [ ] Stage 8. Submit
 

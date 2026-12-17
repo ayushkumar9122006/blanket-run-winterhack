@@ -27,7 +27,8 @@ def test_reset_in_the_middle_of_a_run_returns_to_the_start(db):
     load_id = scan(db, "Loads")[0]["load_id"]
     rules.claim(db, volunteer, "k1", load_id)
     rules.pickup(db, volunteer, "k2", load_id)               # on the road, a stop is open
-    rules.update_request(db, actor(db, "lantern"), "k3", scan(db, "Requests")[0]["request_id"], needed=8)
+    lantern_request = next(r for r in scan(db, "Requests") if r["org_id"] == "org_demo_shelter_lantern")  # scan order is random
+    rules.update_request(db, actor(db, "lantern"), "k3", lantern_request["request_id"], needed=8)
     assert get_profile(db, "volunteer1").get("active_load_id") == load_id
     seed.reset_demo(db, ids())
     loads, requests = scan(db, "Loads"), scan(db, "Requests")
@@ -79,3 +80,36 @@ def test_the_confirmation_needs_the_exact_stack_name_and_shows_it():
     assert any("blanket-run" in line for line in shown)
     for typed in ("", "yes", "blanket", "Blanket-Run", "blanket-run-2"):
         assert not seed.ask_to_confirm("blanket-run", "ap-south-1", read=lambda prompt, t=typed: t, show=lambda *_: None)
+
+
+def test_reset_removes_non_demo_organisations_and_lets_volunteers_apply_again(db):
+    seed.seed_data(db, ids())
+    admin = actor(db, "admin")
+    # volunteer1 applies and is approved (becomes a shelter); volunteer2 applies and waits
+    for key, name in (("volunteer1", "Test Shelter One"), ("volunteer2", "Test Shelter Two")):
+        rules.apply_org(db, actor(db, key), f"apply-{key}", "shelter", name, "Boring Road")
+    first = next(o for o in scan(db, "Organisations") if o.get("name") == "Test Shelter One")
+    rules.set_org_status(db, admin, "approve-1", first["org_id"], "APPROVED", "called the shelter")
+    assert get_profile(db, "volunteer1")["role"] == "shelter"
+    removed = seed.reset_demo(db, ids())
+    assert removed["Organisations (not demo)"] >= 4          # two applications and their two lock items
+    assert sorted(o["org_id"] for o in scan(db, "Organisations")) == sorted(seed.ORGS)
+    for key in ("volunteer1", "volunteer2"):
+        profile = get_profile(db, key)
+        assert profile["role"] == "volunteer" and "org_id" not in profile and "application_org_id" not in profile
+    # both can apply again, even with the same name and area
+    rules.apply_org(db, actor(db, "volunteer1"), "apply-again-1", "shelter", "Test Shelter One", "Boring Road")
+    rules.apply_org(db, actor(db, "volunteer2"), "apply-again-2", "shelter", "Test Shelter Two", "Boring Road")
+
+
+def test_reset_clears_applications_of_non_demo_people_too(db):
+    seed.seed_data(db, ids())
+    db.table("Profiles").put_item(Item={"user_id": "sub-stranger", "ref": "u_x1", "role": "volunteer", "status": "ACTIVE",
+                                        "display_name": "Stranger", "language": "en", "application_org_id": "org_gone"})
+    db.table("Profiles").put_item(Item={"user_id": "sub-owner", "ref": "u_x2", "role": "shelter", "status": "ACTIVE",
+                                        "display_name": "Owner", "language": "en", "org_id": "org_gone"})
+    seed.reset_demo(db, ids())
+    stranger = next(p for p in scan(db, "Profiles") if p["user_id"] == "sub-stranger")
+    owner = next(p for p in scan(db, "Profiles") if p["user_id"] == "sub-owner")
+    assert "application_org_id" not in stranger
+    assert owner["role"] == "volunteer" and "org_id" not in owner

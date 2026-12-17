@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getMe, setLanguage, type Profile } from "./api";
 import { accessToken, configured, confirm, friendly, resendCode, signIn, signOut, signUp } from "./auth";
 import { mockMode } from "./mock";
@@ -48,6 +48,8 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
 
   const title = { signin: t("auth.signin"), signup: t("auth.signup"), confirm: t("auth.confirm") }[screen];
 
+  if (LocalSignIn) return <Suspense fallback={<main><p>{t("app.loading")}</p></main>}><LocalSignIn onSignedIn={onSignedIn} /></Suspense>;
+
   return (
     <main>
       <h1>{title}</h1>
@@ -73,6 +75,9 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
     </main>
   );
 }
+
+// The demo-user picker exists only in the local build. In the production build this is null and the file is not shipped.
+const LocalSignIn = import.meta.env.MODE === "localdev" ? lazy(() => import("./LocalSignIn")) : null;
 
 function Session({ onSignedOut }: { onSignedOut: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -143,7 +148,7 @@ export default function App() {
   return (
     <>
       <header>
-        <span className="brand"><Logo /><strong>{t("app.name")}</strong></span>
+        <span className="brand"><Logo /><strong lang="en">{t("app.name")}</strong></span>
         {!englishOnly && (
           <button className="lang" lang={lang === "hi" ? "en" : "hi"} aria-label={t("lang.switchLabel")} onClick={() => switchLanguage(lang === "hi" ? "en" : "hi", screen === "session")}>
             {t("lang.switchTo")}

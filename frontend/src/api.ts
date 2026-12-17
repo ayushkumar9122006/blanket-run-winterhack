@@ -1,6 +1,7 @@
 import { accessToken } from "./auth";
 import { actionId, sendWithKey, type KeyBook } from "./idempotency";
 import { mockCall, mockMode } from "./mock";
+import { newId } from "./uuid";
 
 export type Org = {
   org_id: string; type: "shelter" | "collection_point"; name: string; area: string;
@@ -49,16 +50,19 @@ export class ApiError extends Error {
   }
 }
 
+// The local build talks to the page's own address (scripts/local.py serves both). The AWS build uses the API Gateway address.
+const apiBase = import.meta.env.MODE === "localdev" ? "" : import.meta.env.VITE_API_URL;
+
 const keys: KeyBook = new Map(); // see idempotency.ts: kept after a network failure or a 5xx, dropped after any other answer
 
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (mockMode) return mockCall(method, path, body) as Promise<T>;
   const token = await accessToken();
   if (!token) throw new ApiError(401, "NO_TOKEN", "Please sign in again.");
-  const call = (extra: Record<string, string>) => fetch(`${import.meta.env.VITE_API_URL}${path}`, {
+  const call = (extra: Record<string, string>) => fetch(`${apiBase}${path}`, {
     method, headers: { Authorization: `Bearer ${token}`, ...extra }, body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const reply = method === "GET" ? await call({}) : await sendWithKey(keys, actionId(method, path, body), () => crypto.randomUUID(),
+  const reply = method === "GET" ? await call({}) : await sendWithKey(keys, actionId(method, path, body), newId,
     (key) => call({ "Content-Type": "application/json", "Idempotency-Key": key }));
   const data = await reply.json().catch(() => ({}));
   if (!reply.ok) {

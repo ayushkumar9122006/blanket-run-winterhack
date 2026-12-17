@@ -17,7 +17,8 @@
 | TypeScript | Apache-2.0 | Frontend |
 | amazon-cognito-identity-js (6.x) | Apache-2.0 | Sign-in from the browser |
 | AWS SAM CLI, AWS CLI | Apache-2.0 | Deploying the stack (tools, not shipped) |
-| DynamoDB Local (Docker image) | AWS terms (to be confirmed in Stage 8), local testing only | Concurrency tests |
+| DynamoDB Local (Docker image, or the jar run with Java) | AWS terms (to be confirmed in Stage 8), local use only, not shipped | Concurrency tests and `scripts/local.py` |
+| Python standard library `http.server` | PSF | The local server in `scripts/local.py` (no web framework) |
 
 All shelters, collection points and volunteers are simulated. There are no real users or deliveries.
 

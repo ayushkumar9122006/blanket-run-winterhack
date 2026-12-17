@@ -10,9 +10,11 @@ import { cognitoText } from "./text";
 const poolId = import.meta.env.VITE_USER_POOL_ID as string | undefined;
 const clientId = import.meta.env.VITE_USER_POOL_CLIENT_ID as string | undefined;
 
-export const configured = Boolean(poolId && clientId && import.meta.env.VITE_API_URL);
+// The "local" build (npm run build:local, used only by scripts/local.py) signs in by picking a demo user. That whole
+// path sits behind this one build-time test. In the production build the test is false and the code is removed.
+export const configured = import.meta.env.MODE === "localdev" || Boolean(poolId && clientId && import.meta.env.VITE_API_URL);
 
-const pool = configured ? new CognitoUserPool({ UserPoolId: poolId!, ClientId: clientId! }) : null;
+const pool = poolId && clientId ? new CognitoUserPool({ UserPoolId: poolId!, ClientId: clientId! }) : null;
 
 function userFor(email: string): CognitoUser {
   return new CognitoUser({ Username: email.trim().toLowerCase(), Pool: pool! });
@@ -50,12 +52,24 @@ export function signIn(email: string, password: string): Promise<void> {
   });
 }
 
+const LOCAL_USER = "blanket-local-user";
+
+/** Local build only: remember which demo user was picked. The token sent to the server is "local:<user>". */
+export function localSignIn(user: string): void {
+  localStorage.setItem(LOCAL_USER, user);
+}
+
 export function signOut(): void {
+  if (import.meta.env.MODE === "localdev") localStorage.removeItem(LOCAL_USER);
   pool?.getCurrentUser()?.signOut();
 }
 
 // The access token is only 15 minutes long. getSession refreshes it when needed.
 export function accessToken(): Promise<string | null> {
+  if (import.meta.env.MODE === "localdev") {
+    const user = localStorage.getItem(LOCAL_USER);
+    return Promise.resolve(user ? `local:${user}` : null);
+  }
   return new Promise((resolve) => {
     const user = pool?.getCurrentUser();
     if (!user) return resolve(null);

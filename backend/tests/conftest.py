@@ -32,7 +32,7 @@ def _local_is_up():
 @pytest.fixture(scope="session")
 def endpoint():
     if not _local_is_up():
-        subprocess.run(["docker", "run", "-d", "--rm", "-p", "8000:8000", "amazon/dynamodb-local"],
+        subprocess.run(["docker", "run", "-d", "--rm", "-p", "127.0.0.1:8000:8000", "amazon/dynamodb-local"],
                        capture_output=True)
         for _ in range(30):
             if _local_is_up():
@@ -40,7 +40,7 @@ def endpoint():
             time.sleep(1)
         else:
             pytest.exit("DynamoDB Local is not running and could not be started. "
-                        "Run: docker run -p 8000:8000 amazon/dynamodb-local", returncode=2)
+                        "Run: docker run -p 127.0.0.1:8000:8000 amazon/dynamodb-local", returncode=2)
     return ENDPOINT
 
 

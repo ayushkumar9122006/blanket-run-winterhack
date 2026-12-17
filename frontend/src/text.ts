@@ -179,7 +179,7 @@ const EN = {
 export type TextKey = keyof typeof EN;
 
 const HI: Record<TextKey, string> = {
-  "app.name": "कंबल दौड़",
+  "app.name": "Blanket Run", // the project name stays the same in both languages
   "app.footer": "यह एक नमूना है। इसके शेल्टर और स्वयंसेवक असली नहीं, बनावटी हैं।",
   "app.loading": "खुल रहा है…",
   "app.wait": "कृपया रुकिए…",

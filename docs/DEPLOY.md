@@ -164,7 +164,9 @@ python3 scripts/seed.py --reset --stack blanket-run --profile blanket-tools
 (In CloudShell use `--profile none`.) It prints the stack name and the region and makes you type the stack name.
 Anything else cancels and nothing is deleted. It only clears the tables that belong to that stack (it checks them
 against the stack first): loads, requests, stops, stock, notices and the audit history. It frees every volunteer's
-active load and puts the demo accounts right. Sign-in accounts and profiles are kept, so no password is asked.
+active load and puts the demo accounts right. It also deletes every organisation that is not a demo one and lets
+volunteers apply again (a person whose organisation is deleted becomes a plain volunteer). Sign-in accounts are
+kept, so no password is asked.
 Result: one load of 20 blankets, Lantern House needs 20 tonight, Asha Night Shelter needs 12.
 
 ## 6. Put the website on Amplify Hosting (console)
