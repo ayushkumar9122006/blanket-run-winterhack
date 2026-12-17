@@ -31,6 +31,16 @@ export type Stop = {
 export type Run = KeeperLoad & { point_name: string; stops: Stop[] };
 export type Notice = { notice_id: string; type: string; read: boolean; created_at: string; data: Record<string, any> };
 export type MyRuns = { active: Run | null; past: Omit<Run, "stops">[] };
+export type LedgerLoad = {
+  load_id: string; item: string; size_label: string; size: number; delivered: number; assigned: number; unassigned: number;
+  returned: number; return_requested: boolean; help_requested: boolean; point_id: string;
+};
+export type OpenRequest = { request_id: string; shelter: string; item: string; size_label: string; urgency: "tonight" | "this_week" | "later"; open: number };
+export type Dashboard = {
+  totals: { delivered: number; on_the_road: number; still_needed: number }; pending_orgs: number;
+  loads_on_the_road: LedgerLoad[]; loads_needing_help: LedgerLoad[]; open_requests: OpenRequest[];
+};
+export type AuditEntry = { actor_ref: string; action: string; entity: string; entity_id: string; before: unknown; after: unknown; at: string };
 export type StockRow = { item: string; size_label: string; qty: number };
 
 export class ApiError extends Error {
@@ -59,6 +69,11 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const getMe = () => send<Profile>("GET", "/me");
+export const setLanguage = (language: "en" | "hi") => send<Profile>("PATCH", "/me", { language });
+export const getDashboard = () => send<Dashboard>("GET", "/dashboard");
+export const getAudit = (limit = 50) => send<{ entries: AuditEntry[]; next: string | null }>("GET", `/audit?limit=${limit}`);
+export const reassignLoad = (loadId: string, requestId: string, qty: number) =>
+  send<unknown>("POST", `/loads/${loadId}/reassign`, { request_id: requestId, qty });
 export const getLoads = () => send<{ loads: Load[] }>("GET", "/loads");
 export const applyForOrg = (type: string, name: string, area: string) => send<Org>("POST", "/org-applications", { type, name, area });
 export const getRequests = () => send<{ requests: Request[] }>("GET", "/requests");

@@ -9,10 +9,10 @@ export function secondsLeft(expiresAt: string | undefined, now: number): number 
   return Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 1000));
 }
 
-/** "14 min 32 s" or "45 s". */
-export function timeLeftText(seconds: number): string {
+/** "14 min 32 s" or "45 s". `words` lets the screen say "मिनट" and "सेकंड" instead. */
+export function timeLeftText(seconds: number, words = { min: "min", s: "s" }): string {
   const minutes = Math.floor(seconds / 60);
-  return minutes > 0 ? `${minutes} min ${String(seconds % 60).padStart(2, "0")} s` : `${seconds} s`;
+  return minutes > 0 ? `${minutes} ${words.min} ${String(seconds % 60).padStart(2, "0")} ${words.s}` : `${seconds} ${words.s}`;
 }
 
 /** Stops the volunteer still has to answer. An offer whose 15 minutes ran out is gone, even before the server says so. */
@@ -40,11 +40,15 @@ export function latestChange(notices: Notice[], loadId: string): Notice | undefi
 }
 
 /** One plain sentence about what the shelter changed, for example "Asha Night Shelter now needs 8, not 20." */
-export function changeText(notice: Notice | undefined): string {
+export type ChangeWords = { cancelled: (shelter: string) => string; reduced: (shelter: string, now: number, was: number) => string };
+const ENGLISH: ChangeWords = {
+  cancelled: (shelter) => `${shelter} cancelled its request.`,
+  reduced: (shelter, now, was) => `${shelter} now needs ${now}, not ${was}.`,
+};
+export function changeText(notice: Notice | undefined, words: ChangeWords = ENGLISH): string {
   if (!notice) return "";
   const d = notice.data;
-  if (d.cancelled) return `${d.shelter_name} cancelled its request.`;
-  return `${d.shelter_name} now needs ${d.new_needed}, not ${d.old_needed}.`;
+  return d.cancelled ? words.cancelled(d.shelter_name) : words.reduced(d.shelter_name, d.new_needed, d.old_needed);
 }
 
 /** The delivery form's number follows the stop. It changes only when the stop's quantity really changes,

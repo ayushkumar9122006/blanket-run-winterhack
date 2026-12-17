@@ -227,7 +227,7 @@ Resources:
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !Sub "${MeLogGroup.Arn}:*"
               - Effect: Allow
-                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
                 Resource: !GetAtt ProfilesTable.Arn
               - Effect: Allow
                 Action: [dynamodb:GetItem]
@@ -250,6 +250,12 @@ Resources:
             ApiId: !Ref Api
             Path: /me
             Method: GET
+        SetLanguage:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /me
+            Method: PATCH
         GetNotices:
           Type: HttpApi
           Properties:
@@ -685,10 +691,29 @@ Resources:
                 Action: [dynamodb:GetItem, dynamodb:Scan, dynamodb:UpdateItem]
                 Resource:
                   - !GetAtt OrganisationsTable.Arn
+              # Dashboard and reassign. Admin can read the audit log (Scan) but never change or delete an entry.
               - Effect: Allow
-                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Scan]
                 Resource:
                   - !GetAtt AuditLogTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:BatchGetItem, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt LoadsTable.Arn
+                  - !GetAtt RequestsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:Query]
+                Resource:
+                  - !Sub "${LoadsTable.Arn}/index/by_status"
+                  - !Sub "${RequestsTable.Arn}/index/by_item"
+              - Effect: Allow
+                Action: [dynamodb:BatchGetItem, dynamodb:PutItem]
+                Resource:
+                  - !GetAtt StopsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:PutItem]
+                Resource:
+                  - !GetAtt NoticesTable.Arn
 
   AdminFunction:
     Type: AWS::Serverless::Function
@@ -716,6 +741,24 @@ Resources:
             ApiId: !Ref Api
             Path: /users/{ref}/status
             Method: PATCH
+        Dashboard:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /dashboard
+            Method: GET
+        Audit:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /audit
+            Method: GET
+        Reassign:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /loads/{id}/reassign
+            Method: POST
 
   # ---------- Function: sweeper (every 5 minutes, not through the API) ----------
   SweeperLogGroup:

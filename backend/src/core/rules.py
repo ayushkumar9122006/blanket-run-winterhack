@@ -144,6 +144,20 @@ def get_or_create_profile(db, user_id):
     return profile
 
 
+LANGUAGES = ("en", "hi")
+
+
+def set_language(db, user_id, language):
+    """PATCH /me: the person's own screen language. Nothing else on the profile can be changed here."""
+    if not is_one_of(language, LANGUAGES):
+        raise RuleError("INVALID", "Language must be en or hi.")
+    profile = get_or_create_profile(db, user_id)
+    db.table("Profiles").update_item(
+        Key={"user_id": user_id}, UpdateExpression="SET #l = :l", ConditionExpression="attribute_exists(user_id)",
+        ExpressionAttributeNames={"#l": "language"}, ExpressionAttributeValues={":l": language})
+    return profile_with_org(db, {**profile, "language": language})
+
+
 def public_profile(profile):
     """What the browser may see. active_load_id and user_id stay on the server."""
     return {field: profile.get(field) for field in PUBLIC_PROFILE_FIELDS}
@@ -778,11 +792,15 @@ def reassign(db, actor, key, load_id, request_id, qty, now=None):
     now = now or utcnow()
     require_role(actor, "admin")
     check_qty(qty, "qty")
+    if not isinstance(request_id, str) or not request_id:
+        raise RuleError("INVALID", "request_id is required.")
     log_id = idempotent_id(actor, key)
 
     def build(log_id):
         load = must_get(db, "Loads", "load", load_id=load_id)
         request = must_get(db, "Requests", "request", request_id=request_id)
+        if must_get(db, "Organisations", "organisation", org_id=request["org_id"])["status"] != "APPROVED":
+            raise wrong_status("This shelter is not approved, so it cannot receive items.", request)
         if load["status"] != "IN_TRANSIT" or load["return_requested"] or load["unassigned"] < qty:
             raise wrong_status("Only unassigned items on the road, with no return requested, can be reassigned.",
                                load)
@@ -807,6 +825,70 @@ def reassign(db, actor, key, load_id, request_id, qty, now=None):
         return tx
 
     return run(db, log_id, build, lambda: load_view(db, load_id))
+
+
+# ---------- admin dashboard and audit ----------
+
+LOAD_STATUSES = ("AVAILABLE", "CLAIMED", "IN_TRANSIT", "CLOSED")
+LEDGER_FIELDS = ("load_id", "item", "size_label", "size", "delivered", "assigned", "unassigned", "returned",
+                 "return_requested", "help_requested", "point_id")
+AUDIT_FIELDS = ("actor_ref", "action", "entity", "entity_id", "before", "after", "at")
+MAX_AUDIT = 100
+
+
+def _all_requests(db):
+    ids = [h["request_id"] for item in ITEMS for h in query_index(db, "Requests", "by_item", "item", item)]
+    return list(batch_get(db, "Requests", "request_id", ids).values())
+
+
+def dashboard(db, actor):
+    """Admin only. Totals, the loads on the road (for the ledger), the loads asking for help, and the
+    requests still open (for the reassign form). Indexes find candidates; the table rows decide."""
+    require_role(actor, "admin")
+    loads = [load for status in LOAD_STATUSES for load in _loads_with_status(db, status)]
+    on_road = [l for l in loads if l["status"] == "IN_TRANSIT"]
+    shelter = {o["org_id"]: o["name"] for o in list_orgs(db, actor, "APPROVED")}
+    requests = [r for r in _all_requests(db)
+                if not r["cancelled"] and ledger.request_open(r) > 0 and r["org_id"] in shelter]
+    ledger_of = lambda load: {k: load[k] for k in LEDGER_FIELDS if k in load}  # noqa: E731
+    return {
+        "totals": {"delivered": sum(l["delivered"] for l in loads),
+                   "on_the_road": sum(l["assigned"] + l["unassigned"] for l in on_road),
+                   "still_needed": sum(ledger.request_open(r) for r in requests)},
+        "pending_orgs": len(list_orgs(db, actor, "PENDING")),
+        "loads_on_the_road": sorted((ledger_of(l) for l in on_road), key=lambda l: l["load_id"]),
+        "loads_needing_help": sorted((ledger_of(l) for l in on_road if l["help_requested"]),
+                                     key=lambda l: l["load_id"]),
+        "open_requests": sorted(({"request_id": r["request_id"], "shelter": shelter.get(r["org_id"], "?"),
+                                  "item": r["item"], "size_label": r["size_label"], "urgency": r["urgency"],
+                                  "open": ledger.request_open(r)} for r in requests),
+                                key=lambda r: (URGENCIES.index(r["urgency"]), r["request_id"])),
+    }
+
+
+def list_audit(db, actor, entity_id=None, limit=50, after=None):
+    """Admin only. Newest first. Only the fields in AUDIT_FIELDS leave the server: people appear as their
+    random `ref`, never an email or a sign-in id. `after` is the `next` value of the page before."""
+    require_role(actor, "admin")
+    if isinstance(limit, str) and limit.isdigit():
+        limit = int(limit)
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_AUDIT:
+        raise RuleError("INVALID", f"The limit must be a whole number from 1 to {MAX_AUDIT}.")
+    entries, kwargs = [], {"ConsistentRead": True}
+    while True:
+        reply = db.table("AuditLog").scan(**kwargs)
+        entries.extend(plain(e) for e in reply["Items"])
+        if "LastEvaluatedKey" not in reply:
+            break
+        kwargs["ExclusiveStartKey"] = reply["LastEvaluatedKey"]
+    entries = [e for e in entries if entity_id in (None, e.get("entity_id"))]
+    entries.sort(key=lambda e: (e["at"], e["log_id"]), reverse=True)
+    if after:
+        entries = [e for e in entries if f"{e['at']}|{e['log_id']}" < after]
+    page = entries[:limit]
+    more = len(entries) > limit
+    return {"entries": [{k: e.get(k) for k in AUDIT_FIELDS} for e in page],
+            "next": f"{page[-1]['at']}|{page[-1]['log_id']}" if more else None}
 
 
 # ---------- matching unassigned items again ----------

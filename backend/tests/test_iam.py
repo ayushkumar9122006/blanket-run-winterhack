@@ -110,6 +110,7 @@ def run_scenario(name, world, rec):
         shelter = world.shelter("Kankarbagh")
         with rec.watching():
             assert call(me.handler, "brand-new-user", "GET /me")[0] == 200
+            assert call(me.handler, shelter.user_id, "PATCH /me", {"language": "hi"})[0] == 200
             assert call(me.handler, shelter.user_id, "GET /me")[0] == 200
             assert call(me.handler, "brand-new-user", "GET /me")[0] == 200
             assert call(me.handler, shelter.user_id, "GET /notices", key=False)[0] == 200
@@ -135,7 +136,12 @@ def run_scenario(name, world, rec):
         call(me.handler, "applicant", "GET /me")
         org = call(orgs.handler, "applicant", "POST /org-applications",
                    {"type": "shelter", "name": "Lantern House", "area": "Kankarbagh"})[1]
+        load, request = stuck_load_with_open_need(world, keeper)
         with rec.watching():
+            assert call(admin.handler, admin_actor.user_id, "GET /dashboard", key=False)[0] == 200
+            assert call(admin.handler, admin_actor.user_id, "GET /audit", key=False)[0] == 200
+            assert call(admin.handler, admin_actor.user_id, "POST /loads/{id}/reassign",
+                        {"request_id": request, "qty": 6}, {"id": load})[0] == 200
             assert call(admin.handler, admin_actor.user_id, "GET /orgs", key=False)[0] == 200
             assert call(admin.handler, admin_actor.user_id, "PATCH /orgs/{id}", {"status": "APPROVED"},
                         {"id": org["org_id"]})[0] == 200
@@ -148,6 +154,20 @@ def run_scenario(name, world, rec):
         sweeper_scenario(world, rec, keeper)
     else:
         raise AssertionError(name)
+
+
+def stuck_load_with_open_need(world, keeper):
+    """A load on the road with 6 items left over (the shelter took only 4) and a volunteer asking for help.
+    The shelter's request is open again but it is on the load's rejected list, so only an admin can send the
+    items back to it."""
+    shelter, volunteer = world.shelter("Kankarbagh"), world.volunteer()
+    load = world.make_load(keeper, 10)
+    request = world.ask(shelter, 10)
+    rules.claim(world.db, volunteer, world.key(), load)
+    rules.pickup(world.db, volunteer, world.key(), load)
+    rules.deliver(world.db, volunteer, world.key(), world.load(load)["stop_ids"][0], 4)
+    rules.hold(world.db, volunteer, world.key(), load, help=True)
+    return load, request
 
 
 def loads_scenario(world, rec, keeper):
@@ -303,7 +323,8 @@ def test_the_audit_log_can_only_be_read_and_added_to(template):
     for name in FUNCTIONS:
         for table, _, action in granted(template, name):
             if table == "AuditLog":
-                assert action in ("GetItem", "PutItem"), (name, action)
+                # Only the admin function may list the log (Scan). Nobody can change or delete an entry.
+                assert action in ("GetItem", "PutItem") or (name == "Admin" and action == "Scan"), (name, action)
 
 
 def test_each_function_has_its_own_role_and_the_routes_match_the_code(template):

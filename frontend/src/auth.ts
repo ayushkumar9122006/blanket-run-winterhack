@@ -5,6 +5,7 @@ import {
   CognitoUserAttribute,
   CognitoUserPool,
 } from "amazon-cognito-identity-js";
+import { cognitoText } from "./text";
 
 const poolId = import.meta.env.VITE_USER_POOL_ID as string | undefined;
 const clientId = import.meta.env.VITE_USER_POOL_CLIENT_ID as string | undefined;
@@ -17,21 +18,9 @@ function userFor(email: string): CognitoUser {
   return new CognitoUser({ Username: email.trim().toLowerCase(), Pool: pool! });
 }
 
-// Cognito errors are technical. Give people a sentence that says what to do next.
+// Cognito errors are technical. Give people a sentence that says what to do next (text.ts has it in both languages).
 export function friendly(error: unknown): string {
-  const name = (error as { name?: string })?.name ?? "";
-  const messages: Record<string, string> = {
-    UsernameExistsException: "This email already has an account. Use Sign in instead.",
-    InvalidPasswordException: "Use at least 10 characters, with a lower case letter, an upper case letter and a number.",
-    CodeMismatchException: "That code is not right. Check your email and try again.",
-    ExpiredCodeException: "That code has expired. Choose 'Send a new code'.",
-    NotAuthorizedException: "The email or password is not right. Try again.",
-    UserNotConfirmedException: "Confirm your email first. Enter the code we sent you.",
-    InvalidParameterException: "Check the email address and password, then try again.",
-    LimitExceededException: "Too many tries. Wait a few minutes, then try again.",
-    TooManyRequestsException: "Too many tries. Wait a few minutes, then try again.",
-  };
-  return messages[name] ?? "Something went wrong. Check your connection and try again.";
+  return cognitoText((error as { name?: string })?.name ?? "");
 }
 
 export function signUp(email: string, password: string): Promise<void> {

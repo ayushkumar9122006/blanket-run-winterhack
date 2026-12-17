@@ -78,6 +78,24 @@ const profiles: Record<string, object> = {
   admin: { role: "admin", org: null, org_id: null },
 };
 
+const adminState = {
+  loads: [
+    { load_id: "ld_a", item: "blanket", size_label: "double", size: 20, delivered: 8, assigned: 0, unassigned: 12, returned: 0, return_requested: false, help_requested: true, point_id: "org_5" },
+    { load_id: "ld_c", item: "blanket", size_label: "single", size: 10, delivered: 0, assigned: 10, unassigned: 0, returned: 0, return_requested: false, help_requested: false, point_id: "org_5" },
+  ],
+  requests: [
+    { request_id: "rq_1", shelter: "Lantern House", item: "blanket", size_label: "any", urgency: "tonight", open: 14 },
+    { request_id: "rq_2", shelter: "Asha Night Shelter", item: "blanket", size_label: "double", urgency: "this_week", open: 6 },
+  ],
+};
+const audit = (n: number, action: string, entity: string, id: string, actor: string) =>
+  ({ actor_ref: actor, action, entity, entity_id: id, before: null, after: null, at: `2026-12-18T10:${String(30 - n).padStart(2, "0")}:00Z` });
+const adminHistory = [
+  audit(0, "LOAD_STUCK", "load", "ld_a", "system"), audit(1, "STOP_DELIVERED", "stop", "st_1", "u_4f2a"),
+  audit(2, "REQUEST_REDUCED", "request", "rq_1", "u_9c1d"), audit(3, "LOAD_PICKED_UP", "load", "ld_a", "u_4f2a"),
+  audit(4, "LOAD_CLAIMED", "load", "ld_a", "u_4f2a"),
+];
+
 function volunteerRun(id: string, status: Run["status"]): Run {
   const run = volunteerState.active;
   if (!run || run.load_id !== id || run.status !== status) throw new ApiError(409, "WRONG_STATUS", "This load is not in the right state for that. Check your run for the latest.");
@@ -135,10 +153,26 @@ if (mockMode) (window as any).mockCut = (stopId: string, qty: number) => {
 };
 
 export async function mockCall(method: string, path: string, body?: any): Promise<unknown> {
-  const key = `${method} ${path.replace(/\/(rq|org|ld|st)_\w+/, "/{id}").replace(/\/u_\w+/, "/{ref}")}`;
+  const key = `${method} ${path.replace(/\?limit=\d+$/, "").replace(/\/(rq|org|ld|st)_\w+/, "/{id}").replace(/\/u_\w+/, "/{ref}")}`;
   const id = path.split("/")[2];
   switch (key) {
     case "GET /me": return { ref: "u_me", status: "ACTIVE", display_name: "Demo", language: "en", ...profiles[mockMode!] };
+    case "PATCH /me": return { ref: "u_me", status: "ACTIVE", display_name: "Demo", language: body.language, ...profiles[mockMode!] };
+    case "GET /dashboard": {
+      const on = adminState.loads;
+      return {
+        totals: { delivered: on.reduce((n, l) => n + l.delivered, 0), on_the_road: on.reduce((n, l) => n + l.assigned + l.unassigned, 0), still_needed: adminState.requests.reduce((n, r) => n + r.open, 0) },
+        pending_orgs: state.orgs.filter((o) => o.status === "PENDING").length, loads_on_the_road: on, loads_needing_help: on.filter((l) => l.help_requested), open_requests: adminState.requests,
+      };
+    }
+    case "GET /audit": return { entries: adminHistory, next: null };
+    case "POST /loads/{id}/reassign": {
+      const found = adminState.loads.find((l) => l.load_id === id)!;
+      if (body.qty > found.unassigned) throw new ApiError(409, "WRONG_STATUS", "Only unassigned items on the road, with no return requested, can be reassigned.");
+      Object.assign(found, { assigned: found.assigned + body.qty, unassigned: found.unassigned - body.qty, help_requested: found.unassigned - body.qty > 0 });
+      adminHistory.unshift(audit(-1, "LOAD_REASSIGNED", "load", id, "u_me"));
+      return found;
+    }
     case "GET /loads": return { loads: volunteerState.open };
     case "GET /my-runs": return { active: volunteerState.active, past: volunteerState.past };
     case "POST /loads/{id}/claim": return mockClaim(id);

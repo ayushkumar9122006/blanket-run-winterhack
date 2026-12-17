@@ -154,6 +154,19 @@ It makes these sign-ins (all invented; `example.com` cannot receive mail): `demo
 at Gandhi Maidan and three shelter requests (20, 12 and 5) in Kankarbagh, Rajendra Nagar and Boring Road.
 Running it again is safe.
 
+### Start the demo again (`--reset`)
+
+Run this before a rehearsal, or in the middle of a run if something goes wrong. Deploy first with `sam deploy`
+if the code changed.
+```bash
+python3 scripts/seed.py --reset --stack blanket-run --profile blanket-tools
+```
+(In CloudShell use `--profile none`.) It prints the stack name and the region and makes you type the stack name.
+Anything else cancels and nothing is deleted. It only clears the tables that belong to that stack (it checks them
+against the stack first): loads, requests, stops, stock, notices and the audit history. It frees every volunteer's
+active load and puts the demo accounts right. Sign-in accounts and profiles are kept, so no password is asked.
+Result: one load of 20 blankets, Lantern House needs 20 tonight, Asha Night Shelter needs 12.
+
 ## 6. Put the website on Amplify Hosting (console)
 1. In the console, open **AWS Amplify**, then **Create new app**, then **GitHub**. Authorise GitHub and choose
    the repository `blanket-run-winterhack` and the branch that was merged (normally `main`).

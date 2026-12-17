@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { applyForOrg, type Org } from "./api";
 import { AREAS, Choice, Field, Problem, useAction } from "./ui";
+import { t } from "./text";
 
 /** "We are a shelter or collection point". The role changes only after an admin approves. */
 export default function Apply({ onDone, onBack }: { onDone: (org: Org) => void; onBack: () => void }) {
@@ -16,16 +17,16 @@ export default function Apply({ onDone, onBack }: { onDone: (org: Org) => void; 
 
   return (
     <main>
-      <h1>We are a shelter or collection point</h1>
-      <p>Tell us who you are. An admin checks your answer, then your account can ask for or store blankets. Until then you can still carry loads as a volunteer.</p>
+      <h1>{t("apply.title")}</h1>
+      <p>{t("apply.intro")}</p>
       <form onSubmit={submit}>
-        <Choice label="We are a" value={type} onChange={setType} options={[["shelter", "Shelter (we need blankets)"], ["collection_point", "Collection point (we store blankets)"]]} />
-        <Field label="Name of your place" value={name} onChange={setName} hint="2 to 80 letters or digits." />
-        <Choice label="Area" value={area} onChange={setArea} options={AREAS.map((a) => [a, a])} />
+        <Choice label={t("apply.weAre")} value={type} onChange={setType} options={[["shelter", t("apply.shelter")], ["collection_point", t("apply.point")]]} />
+        <Field label={t("apply.name")} value={name} onChange={setName} hint={t("apply.nameHint")} />
+        <Choice label={t("apply.area")} value={area} onChange={setArea} options={AREAS.map((a) => [a, a])} />
         <Problem text={problem} />
-        <button className="primary" disabled={busy}>{busy ? "Please wait…" : "Send application"}</button>
+        <button className="primary" disabled={busy}>{busy ? t("app.wait") : t("apply.send")}</button>
       </form>
-      <button className="link" onClick={onBack}>Back</button>
+      <button className="link" onClick={onBack}>{t("apply.back")}</button>
     </main>
   );
 }

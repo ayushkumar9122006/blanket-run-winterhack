@@ -4,7 +4,7 @@ body { margin: 0; }
 header { background: #7a2e12; color: #fff; padding: 14px 16px; }
 main { max-width: 480px; margin: 0 auto; padding: 16px; min-height: 70vh; }
 h1 { font-size: 1.4rem; }
-h2 { font-size: 1.1rem; margin: 0 0 6px; }
+h2 { font-size: 1.1rem; }
 form { display: grid; gap: 14px; }
 .field { display: grid; gap: 4px; font-weight: 600; }
 .field input { font: inherit; padding: 12px; min-height: 48px; border: 2px solid #555; border-radius: 8px; }
@@ -19,7 +19,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #1a5fb4; outline-
 .loads li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 14px; }
 .loads p { margin: 4px 0; }
 footer { text-align: center; padding: 16px; font-size: 0.85rem; color: #444; }
-h3 { font-size: 1.05rem; margin: 0 0 6px; }
+h3 { font-size: 1.05rem; }
 select { font: inherit; padding: 12px; min-height: 48px; border: 2px solid #555; border-radius: 8px; background: #fff; }
 select:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
 main > button:not(.link), form > button { width: 100%; margin-top: 8px; }
@@ -50,3 +50,36 @@ section.cards p { margin: 4px 0; }
 .offers { list-style: none; padding: 0; display: grid; gap: 12px; }
 .offers li { border-top: 2px solid #ccc; padding-top: 10px; }
 .route-card button, .stops li > button, .stops .row > button { width: 100%; margin-top: 8px; }
+
+/* Stage 6: polish. One rule for space: every heading has clear room above it (never touching a button) and a little below. */
+h1, h2, h3 { margin: 1.5rem 0 0.5rem; line-height: 1.25; }
+main > h1:first-child { margin-top: 0.5rem; }
+li > h2:first-child, li > h3:first-child, section > h2:first-child, form > h2:first-child { margin-top: 0; }
+main { overflow-wrap: anywhere; }
+p { margin: 0.5rem 0; }
+.cards, .stops, .offers { margin: 0.5rem 0 0; }
+.cards li, .stops li, section.cards { margin: 0; }
+button { max-width: 100%; white-space: normal; line-height: 1.25; padding-top: 8px; padding-bottom: 8px; }
+.field input, select { width: 100%; max-width: 100%; }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.logo { flex: none; }
+header button.lang:not(.primary):not(.link) { background: transparent; color: #fff; border: 2px solid #fff; font-weight: 700; padding: 0 12px; min-width: 48px; }
+header button.lang:focus-visible { outline-color: #fff; }
+footer { overflow-wrap: anywhere; }
+
+/* Admin */
+.totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0.5rem 0; }
+.totals div { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 10px 6px; text-align: center; min-width: 0; }
+.totals dt { font-size: 0.8rem; color: #333; overflow-wrap: anywhere; }
+.totals dd { margin: 4px 0 0; font-size: 1.6rem; font-weight: 700; }
+.history { list-style: none; padding: 0; display: grid; gap: 8px; margin: 0.5rem 0; }
+.history li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 10px 12px; }
+.history small { display: block; color: #333; margin-top: 2px; }
+
+@media (max-width: 400px) {
+  :root { font-size: 17px; }
+  main { padding: 12px; }
+  .legend { font-size: 0.85rem; }
+}

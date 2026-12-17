@@ -20,3 +20,9 @@
 | DynamoDB Local (Docker image) | AWS terms (to be confirmed in Stage 8), local testing only | Concurrency tests |
 
 All shelters, collection points and volunteers are simulated. There are no real users or deliveries.
+
+## Hindi text
+
+The Hindi on the sign-in, volunteer and shelter screens was drafted by Claude Code in simple everyday words. It is all in
+`frontend/src/text.ts`. A Hindi speaker on the team must read and correct it before the video. Admin and keeper
+screens are English only. No new library was added in Stage 6.

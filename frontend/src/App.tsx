@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { ApiError, getMe, type Profile } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, getMe, setLanguage, type Profile } from "./api";
 import { accessToken, configured, confirm, friendly, resendCode, signIn, signOut, signUp } from "./auth";
 import { mockMode } from "./mock";
 import Admin from "./Admin";
@@ -7,7 +7,8 @@ import Apply from "./Apply";
 import Keeper from "./Keeper";
 import Shelter from "./Shelter";
 import Volunteer from "./Volunteer";
-import { Field, Problem, problemText } from "./ui";
+import { EnglishOnly, Field, Problem, problemText } from "./ui";
+import { adoptLang, savedChoice, setLang, t, useLang } from "./text";
 
 type AuthScreen = "signin" | "signup" | "confirm";
 const WANTS_APPLY = "blanket-run-wants-apply"; // the "We are a shelter or collection point" link, kept across sign-in
@@ -40,35 +41,35 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (screen === "signup") run(async () => { await signUp(email, password); goTo("confirm"); setMessage("We sent a code to your email. Enter it below."); });
+    if (screen === "signup") run(async () => { await signUp(email, password); goTo("confirm"); setMessage(t("auth.codeSent")); });
     else if (screen === "confirm") run(async () => { await confirm(email, code); await signIn(email, password); onSignedIn(); });
     else run(async () => { await signIn(email, password); onSignedIn(); });
   };
 
-  const title = { signin: "Sign in", signup: "Create your account", confirm: "Confirm your email" }[screen];
+  const title = { signin: t("auth.signin"), signup: t("auth.signup"), confirm: t("auth.confirm") }[screen];
 
   return (
     <main>
       <h1>{title}</h1>
       <form onSubmit={submit}>
-        <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" />
+        <Field label={t("auth.email")} type="email" value={email} onChange={setEmail} autoComplete="email" />
         {(screen !== "confirm" || askPassword) && (
-          <Field label="Password" type="password" value={password} onChange={setPassword}
+          <Field label={t("auth.password")} type="password" value={password} onChange={setPassword}
             autoComplete={screen === "signup" ? "new-password" : "current-password"}
-            hint={screen === "signup" ? "At least 10 characters, with upper case, lower case and a number." : undefined} />
+            hint={screen === "signup" ? t("auth.passwordHint") : undefined} />
         )}
         {screen === "confirm" && (
           <>
-            <Field label="Code from your email" value={code} onChange={setCode} autoComplete="one-time-code" />
-            <button type="button" className="link" onClick={() => run(async () => { await resendCode(email); setMessage("We sent a new code."); })}>Send a new code</button>
+            <Field label={t("auth.code")} value={code} onChange={setCode} autoComplete="one-time-code" />
+            <button type="button" className="link" onClick={() => run(async () => { await resendCode(email); setMessage(t("auth.newCodeSent")); })}>{t("auth.newCode")}</button>
           </>
         )}
         <Problem text={message} />
-        <button className="primary" disabled={busy}>{busy ? "Please wait…" : { signin: "Sign in", signup: "Create account", confirm: "Confirm and sign in" }[screen]}</button>
+        <button className="primary" disabled={busy}>{busy ? t("app.wait") : { signin: t("auth.signin"), signup: t("auth.createButton"), confirm: t("auth.confirmButton") }[screen]}</button>
       </form>
-      {screen === "signin" && <button className="link" onClick={() => { setMessage(""); goTo("signup"); }}>New here? Create an account</button>}
-      {screen !== "signin" && <button className="link" onClick={() => { setMessage(""); goTo("signin"); }}>I already have an account</button>}
-      <button className="link" onClick={() => { sessionStorage.setItem(WANTS_APPLY, "1"); goTo("signup"); }}>We are a shelter or collection point</button>
+      {screen === "signin" && <button className="link" onClick={() => { setMessage(""); goTo("signup"); }}>{t("auth.newHere")}</button>}
+      {screen !== "signin" && <button className="link" onClick={() => { setMessage(""); goTo("signin"); }}>{t("auth.haveAccount")}</button>}
+      <button className="link" onClick={() => { sessionStorage.setItem(WANTS_APPLY, "1"); goTo("signup"); }}>{t("auth.weAreOrg")}</button>
     </main>
   );
 }
@@ -77,6 +78,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [problem, setProblem] = useState("");
   const [applying, setApplying] = useState(false);
+  const firstLoad = useRef(true);
   const leave = useCallback(() => { signOut(); onSignedOut(); }, [onSignedOut]);
 
   const refresh = useCallback(async () => {
@@ -84,6 +86,12 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
       const me = await getMe();
       setProfile(me);
       setProblem("");
+      if (firstLoad.current) { // the person's latest pick in this browser wins and is saved; otherwise the profile decides
+        firstLoad.current = false;
+        const picked = savedChoice();
+        if (picked && picked !== me.language) setLanguage(picked).catch(() => undefined);
+        else adoptLang(me.language === "hi" ? "hi" : "en");
+      }
       if (sessionStorage.getItem(WANTS_APPLY) && me.role === "volunteer" && !me.org) setApplying(true);
       sessionStorage.removeItem(WANTS_APPLY);
     } catch (error) {
@@ -93,19 +101,37 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   }, [leave]);
   useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
 
-  if (!profile) return <main><Problem text={problem} />{!problem && <p>Loading…</p>}{problem && <button className="link" onClick={leave}>Sign out</button>}</main>;
+  if (!profile) return <main><Problem text={problem} />{!problem && <p>{t("app.loading")}</p>}{problem && <button className="link" onClick={leave}>{t("auth.signout")}</button>}</main>;
   if (applying && profile.role === "volunteer" && !profile.org) {
     return <Apply onDone={() => { setApplying(false); refresh(); }} onBack={() => setApplying(false)} />;
   }
-  const name = profile.org?.name ?? "Our place";
-  if (profile.role === "admin") return <Admin onSignedOut={leave} />;
+  const name = profile.org?.name ?? t("shel.ourPlace");
+  if (profile.role === "admin") return <EnglishOnly><Admin onSignedOut={leave} /></EnglishOnly>;
   if (profile.role === "shelter") return <Shelter name={name} onSignedOut={leave} />;
-  if (profile.role === "keeper") return <Keeper name={name} onSignedOut={leave} />;
+  if (profile.role === "keeper") return <EnglishOnly><Keeper name={name} onSignedOut={leave} /></EnglishOnly>;
   return <Volunteer profile={profile} onApply={() => setApplying(true)} onSignedOut={leave} />;
+}
+
+/** A small folded blanket: three stripes on a rounded square. Decorative, so the screen reader skips it. */
+function Logo() {
+  return (
+    <svg className="logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" width="30" height="30" rx="8" fill="#fff" />
+      <path d="M5 11h22M5 16h22M5 21h22" stroke="#7a2e12" strokeWidth="3" strokeLinecap="round" />
+      <path d="M22 5v22" stroke="#e9b44c" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Show the new language at once and, once signed in, keep it in the profile so the next phone uses it too. */
+function switchLanguage(next: "en" | "hi", signedIn: boolean) {
+  setLang(next);
+  if (signedIn) setLanguage(next).catch(() => undefined); // the choice still works on this phone if saving fails
 }
 
 export default function App() {
   const [screen, setScreen] = useState<AuthScreen | "start" | "session">("start");
+  const { lang, englishOnly } = useLang(); // draws the whole page again when the language changes
 
   useEffect(() => {
     if (mockMode) { setScreen(mockMode === "confirm" ? "confirm" : "session"); return; }
@@ -116,12 +142,19 @@ export default function App() {
   const ready = configured || mockMode;
   return (
     <>
-      <header><strong>Blanket Run</strong></header>
-      {!ready && <main><p role="alert" className="notice">This site is not connected to the server yet. Set the VITE_ variables from docs/DEPLOY.md and build again.</p></main>}
-      {ready && screen === "start" && <main><p>Loading…</p></main>}
+      <header>
+        <span className="brand"><Logo /><strong>{t("app.name")}</strong></span>
+        {!englishOnly && (
+          <button className="lang" lang={lang === "hi" ? "en" : "hi"} aria-label={t("lang.switchLabel")} onClick={() => switchLanguage(lang === "hi" ? "en" : "hi", screen === "session")}>
+            {t("lang.switchTo")}
+          </button>
+        )}
+      </header>
+      {!ready && <main><p role="alert" className="notice">{t("app.notConnected")}</p></main>}
+      {ready && screen === "start" && <main><p>{t("app.loading")}</p></main>}
       {ready && screen !== "start" && screen !== "session" && <AuthForms first={screen} onSignedIn={() => setScreen("session")} />}
       {ready && screen === "session" && <Session onSignedOut={() => setScreen("signin")} />}
-      <footer>Prototype with simulated shelters and volunteers.</footer>
+      <footer>{t("app.footer")}</footer>
     </>
   );
 }

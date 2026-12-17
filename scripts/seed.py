@@ -53,7 +53,7 @@ def check_password(password):
 
 
 def seed_data(db, user_ids):
-    """Write organisations, profiles, one load and three requests. `user_ids` maps PEOPLE keys to Cognito ids."""
+    """Write organisations, profiles, one load and two requests. `user_ids` maps PEOPLE keys to Cognito ids."""
     for org_id, (kind, name, area, lat, lng) in ORGS.items():
         db.table("Organisations").put_item(Item=_to_db({
             "org_id": org_id, "type": kind, "name": name, "area": area, "lat": lat, "lng": lng,
@@ -72,8 +72,82 @@ def seed_data(db, user_ids):
     # Fixed idempotency keys: a second run finds the same audit entries and changes nothing.
     rules.add_stock(db, keeper, "seed-stock", "blanket", "double", 20)
     rules.create_load(db, keeper, "seed-load", "blanket", "double", 20)
-    for key, urgency, needed in (("lantern", "tonight", 20), ("asha", "this_week", 12), ("riverside", "later", 5)):
+    for key, urgency, needed in (("lantern", "tonight", 20), ("asha", "this_week", 12)):
         rules.create_request(db, actor(key), f"seed-request-{key}", "blanket", "any", urgency, needed)
+
+
+# Cleared by --reset. Profiles and Organisations are kept (the sign-in accounts stay), see free_active_loads.
+RESET_TABLES = ("Loads", "Requests", "Stops", "Stock", "Notices", "AuditLog")
+
+
+def _scan_keys(db, table):
+    from core.db import KEYS
+    kwargs = {"ConsistentRead": True, "ProjectionExpression": ", ".join(f"#k{i}" for i in range(len(KEYS[table]))),
+              "ExpressionAttributeNames": {f"#k{i}": k for i, k in enumerate(KEYS[table])}}
+    while True:
+        reply = db.table(table).scan(**kwargs)
+        yield from reply["Items"]
+        if "LastEvaluatedKey" not in reply:
+            return
+        kwargs["ExclusiveStartKey"] = reply["LastEvaluatedKey"]
+
+
+def clear_demo_data(db):
+    """Empty the run tables of this one database (its own table-name prefix) and free every volunteer's
+    active load. Returns how many items were removed per table."""
+    removed = {}
+    for table in RESET_TABLES:
+        keys = list(_scan_keys(db, table))
+        with db.table(table).batch_writer() as batch:
+            for key in keys:
+                batch.delete_item(Key=key)
+        removed[table] = len(keys)
+    for key in _scan_keys(db, "Profiles"):
+        db.table("Profiles").update_item(Key=key, UpdateExpression="REMOVE active_load_id")
+    return removed
+
+
+def reset_demo(db, user_ids):
+    """Back to the start of the demo story. The people stay; the demo organisations and profiles are put right."""
+    removed = clear_demo_data(db)
+    for key, (role, org_id, name) in PEOPLE.items():  # a suspended or edited demo profile starts fresh too
+        db.table("Profiles").delete_item(Key={"user_id": user_ids[key]})
+    seed_data(db, user_ids)
+    return removed
+
+
+def ask_to_confirm(stack, region, read=input, show=print):
+    """Show the stack name and make the person type it. Anything else cancels before a single item is deleted."""
+    show(f"Stack:  {stack}")
+    show(f"Region: {region}")
+    show("This deletes every load, request, stop, stock count, notice and audit entry in that stack,")
+    show("and puts the demo story back at the start. Sign-in accounts are kept.")
+    return read(f"Type the stack name ({stack}) to continue, or press Enter to cancel: ").strip() == stack
+
+
+def stack_tables(session, stack):
+    """The DynamoDB tables that belong to this CloudFormation stack, by their real names."""
+    cloudformation = session.client("cloudformation", region_name=REGION)
+    names, token = set(), None
+    while True:
+        reply = cloudformation.list_stack_resources(StackName=stack, **({"NextToken": token} if token else {}))
+        names.update(r["PhysicalResourceId"] for r in reply["StackResourceSummaries"]
+                     if r["ResourceType"] == "AWS::DynamoDB::Table")
+        token = reply.get("NextToken")
+        if not token:
+            return names
+
+
+def existing_cognito_ids(session, pool_id):
+    cognito = session.client("cognito-idp", region_name=REGION)
+    ids = {}
+    for key in PEOPLE:
+        try:
+            user = cognito.admin_get_user(UserPoolId=pool_id, Username=demo_email(key))
+        except cognito.exceptions.UserNotFoundException:
+            raise SystemExit("The demo users do not exist yet. Run the seed without --reset first.")
+        ids[key] = next(a["Value"] for a in user["UserAttributes"] if a["Name"] == "sub")
+    return ids
 
 
 def _to_db(value):
@@ -103,12 +177,37 @@ def stack_outputs(session, stack):
     return {o["OutputKey"]: o["OutputValue"] for o in reply["Stacks"][0].get("Outputs", [])}
 
 
+def reset_main(args):
+    if not ask_to_confirm(args.stack, REGION):
+        raise SystemExit("Cancelled. Nothing was changed.")
+    import boto3
+    profile = None if args.profile == "none" else args.profile
+    if profile:
+        os.environ["AWS_PROFILE"] = profile
+    session = boto3.session.Session(profile_name=profile, region_name=REGION)
+    outputs = stack_outputs(session, args.stack)
+    db = Db(prefix=outputs["TablePrefix"], region=REGION)
+    owned = stack_tables(session, args.stack)
+    from core.db import KEYS
+    outside = [db.name(t) for t in KEYS if db.name(t) not in owned]
+    if outside:  # never touch a table the named stack does not own
+        raise SystemExit(f"These tables are not part of stack {args.stack}, so nothing was changed: {outside}")
+    removed = reset_demo(db, existing_cognito_ids(session, outputs["UserPoolId"]))
+    print("Done. Removed: " + ", ".join(f"{n} {t}" for t, n in removed.items()) + ".")
+    print("Now: one load of 20 blankets, Lantern House needs 20 tonight, Asha Night Shelter needs 12.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--stack", default="blanket-run", help="CloudFormation stack name")
     parser.add_argument("--profile", default="blanket-tools",
                         help="AWS CLI profile to use. Use 'none' inside CloudShell, which already has credentials")
+    parser.add_argument("--reset", action="store_true",
+                        help="Put the demo story back at the start. Asks you to type the stack name first")
     args = parser.parse_args()
+
+    if args.reset:
+        return reset_main(args)
 
     password = getpass.getpass("Demo password for all demo users (not shown): ")
     check_password(password)

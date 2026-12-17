@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { changeRequest, createRequest, getRequests, type Request } from "./api";
-import { Choice, Field, ITEM_SIZES, Problem, Progress, SignOut, URGENCY_LABEL, problemText, useAction } from "./ui";
-
-const STATUS_WORDS: Record<Request["status"], string> = {
-  OPEN: "Waiting for a volunteer", PARTLY_COVERED: "Partly covered", COVERED: "Covered, on the way", MET: "All delivered", CANCELLED: "Cancelled",
-};
+import { Choice, Field, ITEM_SIZES, Problem, Progress, SignOut, problemText, urgencyOptions, useAction } from "./ui";
+import { itemName, itemTitle, requestStatus, sizeName, t, urgencyName } from "./text";
 
 function NewRequest({ onDone }: { onDone: () => void }) {
   const [item, setItem] = useState("blanket");
@@ -12,16 +9,16 @@ function NewRequest({ onDone }: { onDone: () => void }) {
   const [urgency, setUrgency] = useState("tonight");
   const [needed, setNeeded] = useState("");
   const { busy, problem, run } = useAction();
-  const sizes: [string, string][] = [["any", "Any size"], ...ITEM_SIZES[item].map((s): [string, string] => [s, s])];
+  const sizes: [string, string][] = [["any", t("size.Any")], ...ITEM_SIZES[item].map((s): [string, string] => [s, sizeName(s)])];
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); run(() => createRequest(item, size, urgency, Number(needed)), () => { setNeeded(""); onDone(); }); }}>
-      <Choice label="What do you need?" value={item} onChange={(v) => { setItem(v); setSize("any"); }} options={[["blanket", "Blankets"], ["jacket", "Jackets"]]} />
-      <Choice label="Size" value={size} onChange={setSize} options={sizes} />
-      <Choice label="How soon?" value={urgency} onChange={setUrgency} options={Object.entries(URGENCY_LABEL)} />
-      <Field label="How many?" type="number" value={needed} onChange={setNeeded} hint="A whole number from 1 to 500." />
+      <Choice label={t("shel.whatNeed")} value={item} onChange={(v) => { setItem(v); setSize("any"); }} options={[["blanket", itemTitle("blanket")], ["jacket", itemTitle("jacket")]]} />
+      <Choice label={t("shel.size")} value={size} onChange={setSize} options={sizes} />
+      <Choice label={t("shel.howSoon")} value={urgency} onChange={setUrgency} options={urgencyOptions()} />
+      <Field label={t("shel.howMany")} type="number" value={needed} onChange={setNeeded} hint={t("shel.howManyHint")} />
       <Problem text={problem} />
-      <button className="primary" disabled={busy}>{busy ? "Please wait…" : "Ask for these items"}</button>
+      <button className="primary" disabled={busy}>{busy ? t("app.wait") : t("shel.ask")}</button>
     </form>
   );
 }
@@ -32,31 +29,31 @@ function RequestCard({ request, onChanged }: { request: Request; onChanged: () =
   const [sure, setSure] = useState(false);
   const { busy, problem, run } = useAction();
   const live = request.status !== "CANCELLED" && request.status !== "MET";
-  const size = request.size_label === "any" ? "any size" : request.size_label;
+  const size = sizeName(request.size_label);
 
   return (
     <li>
-      <h2>{request.needed} {request.item}s, {size}</h2>
-      <p><strong>{STATUS_WORDS[request.status]}</strong> · {URGENCY_LABEL[request.urgency]}</p>
+      <h2>{request.needed} {itemName(request.item)}, {size}</h2>
+      <p><strong>{requestStatus(request.status)}</strong> · {urgencyName(request.urgency)}</p>
       <Progress parts={[
-        { label: "Delivered", value: request.delivered, className: "done" },
-        { label: "On the way", value: request.reserved, className: "moving" },
-        { label: "Still needed", value: request.open, className: "open" },
+        { label: t("ledger.delivered"), value: request.delivered, className: "done" },
+        { label: t("ledger.onTheWay"), value: request.reserved, className: "moving" },
+        { label: t("shel.stillNeeded"), value: request.open, className: "open" },
       ]} />
       <Problem text={problem} />
       {live && !editing && (
         <div className="row">
-          <button onClick={() => setEditing(true)}>Change the number</button>
-          {!sure && <button onClick={() => setSure(true)}>Cancel request</button>}
-          {sure && <button className="danger" disabled={busy} onClick={() => run(() => changeRequest(request.request_id, { cancel: true }), onChanged)}>Yes, cancel it</button>}
+          <button onClick={() => setEditing(true)}>{t("shel.change")}</button>
+          {!sure && <button onClick={() => setSure(true)}>{t("shel.cancel")}</button>}
+          {sure && <button className="danger" disabled={busy} onClick={() => run(() => changeRequest(request.request_id, { cancel: true }), onChanged)}>{t("shel.cancelYes")}</button>}
         </div>
       )}
       {editing && (
         <form onSubmit={(e) => { e.preventDefault(); run(() => changeRequest(request.request_id, { needed: Number(needed) }), () => { setEditing(false); onChanged(); }); }}>
-          <Field label="New number needed" type="number" value={needed} onChange={setNeeded}
-            hint={`At least ${Math.max(1, request.delivered)}. Use Cancel request for none.`} />
-          <button className="primary" disabled={busy}>Save</button>
-          <button type="button" className="link" onClick={() => setEditing(false)}>Keep {request.needed}</button>
+          <Field label={t("shel.newNumber")} type="number" value={needed} onChange={setNeeded}
+            hint={t("shel.newNumberHint", { min: Math.max(1, request.delivered) })} />
+          <button className="primary" disabled={busy}>{t("shel.save")}</button>
+          <button type="button" className="link" onClick={() => setEditing(false)}>{t("shel.keep", { n: request.needed })}</button>
         </form>
       )}
     </li>
@@ -75,11 +72,11 @@ export default function Shelter({ name, onSignedOut }: { name: string; onSignedO
 
   return (
     <main>
-      <h1>{name}: our requests</h1>
+      <h1>{t("shel.title", { name })}</h1>
       <Problem text={problem} />
-      {!adding && <button className="primary" onClick={() => setAdding(true)}>New request</button>}
-      {adding && <><h2>New request</h2><NewRequest onDone={() => { setAdding(false); refresh(); }} /><button className="link" onClick={() => setAdding(false)}>Back to my requests</button></>}
-      {requests && requests.length === 0 && !adding && <p>You have not asked for anything yet.</p>}
+      {!adding && <button className="primary" onClick={() => setAdding(true)}>{t("shel.new")}</button>}
+      {adding && <><h2>{t("shel.new")}</h2><NewRequest onDone={() => { setAdding(false); refresh(); }} /><button className="link" onClick={() => setAdding(false)}>{t("shel.back")}</button></>}
+      {requests && requests.length === 0 && !adding && <p>{t("shel.none")}</p>}
       <ul className="cards">{requests?.map((r) => <RequestCard key={r.request_id} request={r} onChanged={refresh} />)}</ul>
       <SignOut onSignedOut={onSignedOut} />
     </main>

@@ -115,7 +115,7 @@ Always `needed = delivered + reserved + open`. `urgency` is one of `tonight`, `t
 | Call | Body | Returns |
 | --- | --- | --- |
 | `GET /me` | | Profile plus `org` (the person's organisation or application, or null). On first use, it creates a volunteer profile |
-| `PATCH /me` | `{"display_name"?, "language"?}` | Profile |
+| `PATCH /me` | `{"language"}` (`en` or `hi`) | Profile. Only the screen language can change; role, status and name cannot |
 | `DELETE /me` | | 204. Gives 409 `ITEMS_IN_TRANSIT` if the user still holds items |
 | `GET /notices` | | `{"notices": [...]}` from the last 7 days, newest first |
 | `POST /org-applications` | `{"type", "name", "area"}` | 201 Org (PENDING). The server sets lat and lng from the area (Gandhi Maidan, Kankarbagh, Rajendra Nagar, Boring Road or Danapur). Gives 409 `DUPLICATE_ORG` (same name and area, or this person already applied). The applicant stays an ACTIVE volunteer until an admin approves |

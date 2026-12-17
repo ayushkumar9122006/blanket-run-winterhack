@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "./api";
+import { announce, errorText, setEnglishOnly, t, urgencyName } from "./text";
 
 export const ITEM_SIZES: Record<string, string[]> = { blanket: ["single", "double"], jacket: ["child", "S", "M", "L", "XL"] };
-export const URGENCY_LABEL = { tonight: "Needed tonight", this_week: "Needed this week", later: "Needed later" } as const;
+export const URGENCIES = ["tonight", "this_week", "later"] as const;
+export const urgencyOptions = (): [string, string][] => URGENCIES.map((u): [string, string] => [u, urgencyName(u)]);
 export const AREAS = ["Gandhi Maidan", "Kankarbagh", "Rajendra Nagar", "Boring Road", "Danapur"];
 
 export function problemText(error: unknown): string {
-  return error instanceof ApiError ? error.message : "We could not reach the server. Check your connection and try again.";
+  return error instanceof ApiError ? errorText(error.code, error.message) : t("error.NETWORK");
 }
 
 export function Field(props: { label: string; type?: string; value: string; onChange: (v: string) => void; autoComplete?: string; hint?: string; required?: boolean }) {
@@ -61,8 +63,15 @@ export function Progress(props: { parts: { label: string; value: number; classNa
   );
 }
 
+/** Admin and keeper screens stay in English. The flag is set before the children draw, so they never flash in Hindi. */
+export function EnglishOnly({ children }: { children: React.ReactNode }) {
+  setEnglishOnly(true, true); // quiet: no other component may be told while this one is drawing
+  useEffect(() => { announce(); return () => setEnglishOnly(false); }, []); // now the header hears about it
+  return <>{children}</>;
+}
+
 export function SignOut({ onSignedOut }: { onSignedOut: () => void }) {
-  return <button className="link" onClick={onSignedOut}>Sign out</button>;
+  return <button className="link" onClick={onSignedOut}>{t("auth.signout")}</button>;
 }
 
 /** The current time in milliseconds, updated every second, for countdowns. */

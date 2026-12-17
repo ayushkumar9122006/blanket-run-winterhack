@@ -88,7 +88,7 @@ def test_seed_data_gives_the_demo_story_and_can_run_twice(db):
     ids = {key: f"seed-sub-{key}" for key in seed.PEOPLE}
     seed.seed_data(db, ids)
     seed.seed_data(db, ids)  # a second run changes nothing
-    assert len(scan(db, "Loads")) == 1 and len(scan(db, "Requests")) == 3
+    assert len(scan(db, "Loads")) == 1 and len(scan(db, "Requests")) == 2
     status, body = call(loads.handler, ids["volunteer1"])
     assert status == 200 and [l["match_qty"] for l in body["loads"]] == [20]
     assert call(me.handler, ids["admin"])[1]["role"] == "admin"
