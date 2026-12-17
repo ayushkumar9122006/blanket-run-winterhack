@@ -192,7 +192,8 @@ CloudWatch: logs and one error alarm      AWS Budgets: alert at USD 10
 | Same organisation applies twice | 409 |
 | Negative, zero, text or huge quantity; unknown field | 400 |
 
-Also: least-privilege IAM per function, only `PutItem` on AuditLog for the app, security headers and CSP
+Also: least-privilege IAM per function, only `GetItem` and `PutItem` on AuditLog for the app (GetItem finds repeated idempotency keys), never
+`UpdateItem` or `DeleteItem`, security headers and CSP
 from Amplify (`customHttp.yml`), no names, emails or tokens in logs, secret scan, `npm audit`, `pip-audit`.
 
 Say it accurately: HTTP API throttling covers the API or a route, not each user. Cognito's built-in email

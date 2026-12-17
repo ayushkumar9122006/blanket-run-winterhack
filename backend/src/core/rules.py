@@ -345,6 +345,7 @@ def update_request(db, actor, key, request_id, needed=None, cancel=False, now=No
 
     def build(log_id):
         touched.clear()
+        require_org(db, actor, "shelter")
         request = must_get(db, "Requests", "request", request_id=request_id)
         if request["org_id"] != actor.org_id:
             raise RuleError("FORBIDDEN", "This request belongs to another shelter.")
@@ -718,9 +719,9 @@ def offer_unassigned(db, load_id, origin=None, now=None, notify=True):
         in_transit = load["status"] == "IN_TRANSIT" and not load["return_requested"]
         if load["unassigned"] == 0 or not (before_pickup or in_transit):
             return None
+        # Only the load's version condition may stop a match. A NOTHING_MATCHES entry has its own id
+        # below, so it can never block a later match at the same version.
         log_id = audit_id("system", f"offer:{load_id}:{load['version']}")
-        if get(db, "AuditLog", log_id=log_id):
-            return None
         stops = stops_of(db, load["stop_ids"])
         active = active_stops(stops)
         exclude = set(load["rejected_request_ids"]) | {s["request_id"] for s in active}
@@ -728,12 +729,13 @@ def offer_unassigned(db, load_id, origin=None, now=None, notify=True):
         plan = matching.plan_stops(load["unassigned"], candidates(db, load, start, exclude),
                                    STOP_LIMIT - len(active))
         if not plan and in_transit:
-            if not notify:
-                return None
+            notice_id = audit_id("system", f"nothing-matches:{load_id}:{load['version']}")
+            if not notify or get(db, "AuditLog", log_id=notice_id):
+                return None  # this id only stops the same notice being sent twice
             tx = Tx(db)
             add_notice(tx, load["volunteer_ref"], "NOTHING_MATCHES",
                        {"load_id": load_id, "qty": load["unassigned"]}, now)
-            add_audit(tx, log_id, SYSTEM, "NOTHING_MATCHES", "load", load_id, None,
+            add_audit(tx, notice_id, SYSTEM, "NOTHING_MATCHES", "load", load_id, None,
                       {"unassigned": load["unassigned"]}, now)
             return tx
 

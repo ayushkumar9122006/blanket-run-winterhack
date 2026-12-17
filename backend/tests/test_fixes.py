@@ -115,3 +115,54 @@ def test_admin_may_reassign_a_rejected_request(world):
     stops = world.active_stops(load_id)
     assert (stops[ra]["qty"], stops[ra]["status"]) == (10, "PROPOSED") and load["unassigned"] == 0
     check_all(world)
+
+
+def _stuck_load(world):
+    """20 on the road, Lantern House cuts to 8, nothing else matches, and the volunteer does not hold."""
+    keeper, lantern = world.point(), world.shelter("Kankarbagh", "Lantern House")
+    ra = world.ask(lantern, 20)
+    load_id = world.make_load(keeper, 20)
+    volunteer = world.volunteer()
+    rules.claim(world.db, volunteer, world.key(), load_id)
+    rules.pickup(world.db, volunteer, world.key(), load_id)
+    rules.update_request(world.db, lantern, world.key(), ra, needed=8)
+    assert world.load(load_id)["unassigned"] == 12
+    rules.offer_unassigned(world.db, load_id)  # a second try at the same version sends no new notice
+    assert world.notices(volunteer).count("NOTHING_MATCHES") == 1
+    return load_id
+
+
+def test_nothing_matches_then_a_new_request_gets_the_items(world):
+    load_id = _stuck_load(world)
+    new = world.ask(world.shelter("Danapur"), 6, "later")
+    stops = world.active_stops(load_id)
+    assert (stops[new]["qty"], stops[new]["status"]) == (6, "PROPOSED")
+    check_all(world)
+
+
+def test_nothing_matches_then_the_sweeper_alone_offers_the_items(world, monkeypatch):
+    load_id = _stuck_load(world)
+    # As if the follow-up match after creating the request had failed: only the sweeper is left.
+    monkeypatch.setattr(rules, "offer_held_items", lambda *args: None)
+    new = world.ask(world.shelter("Danapur"), 6, "later")
+    assert new not in world.active_stops(load_id)
+    monkeypatch.undo()
+
+    rules.sweep(world.db)
+    stops = world.active_stops(load_id)
+    assert (stops[new]["qty"], stops[new]["status"]) == (6, "PROPOSED")
+    check_all(world)
+
+
+def test_suspended_shelter_cannot_change_its_request(world):
+    shelter = world.shelter("Kankarbagh", "Lantern House")
+    request_id = world.ask(shelter, 10)
+    world.db.table("Organisations").update_item(
+        Key={"org_id": shelter.org_id}, UpdateExpression="SET #s = :s",
+        ExpressionAttributeNames={"#s": "status"}, ExpressionAttributeValues={":s": "SUSPENDED"})
+    for change in ({"needed": 5}, {"cancel": True}):
+        with pytest.raises(RuleError) as blocked:
+            rules.update_request(world.db, shelter, world.key(), request_id, **change)
+        assert (blocked.value.status, blocked.value.code) == (403, "FORBIDDEN")
+    assert world.request(request_id)["needed"] == 10
+    check_all(world)
