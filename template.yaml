@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Blanket Run, Stage 2 live skeleton (sign-in, GET /me, GET /loads). Prototype with simulated data.
+Description: Blanket Run, Stage 3 (sign-in, organisations, stock, loads, requests, admin approvals). Prototype with simulated data.
 
 Parameters:
   SiteUrl:
@@ -229,6 +229,9 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem]
                 Resource: !GetAtt ProfilesTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem]
+                Resource: !GetAtt OrganisationsTable.Arn
 
   MeFunction:
     Type: AWS::Serverless::Function
@@ -271,9 +274,11 @@ Resources:
                 Resource: !Sub "${LoadsLogGroup.Arn}:*"
               - Effect: Allow
                 Action: [dynamodb:GetItem]
-                Resource: !GetAtt ProfilesTable.Arn
+                Resource:
+                  - !GetAtt ProfilesTable.Arn
+                  - !GetAtt OrganisationsTable.Arn
               - Effect: Allow
-                Action: [dynamodb:GetItem, dynamodb:BatchGetItem]
+                Action: [dynamodb:BatchGetItem]
                 Resource:
                   - !GetAtt LoadsTable.Arn
                   - !GetAtt RequestsTable.Arn
@@ -297,6 +302,278 @@ Resources:
             ApiId: !Ref Api
             Path: /loads
             Method: GET
+
+  OrgsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-orgs"
+      RetentionInDays: !Ref LogRetentionDays
+
+  OrgsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: orgs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${OrgsLogGroup.Arn}:*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt ProfilesTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource:
+                  - !GetAtt OrganisationsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource:
+                  - !GetAtt AuditLogTable.Arn
+
+  OrgsFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: OrgsLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-orgs"
+      Handler: handlers.orgs.handler
+      Role: !GetAtt OrgsRole.Arn
+      Events:
+        Apply:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /org-applications
+            Method: POST
+
+  StockLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-stock"
+      RetentionInDays: !Ref LogRetentionDays
+
+  StockRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: stock
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${StockLogGroup.Arn}:*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem]
+                Resource:
+                  - !GetAtt ProfilesTable.Arn
+                  - !GetAtt OrganisationsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt StockTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource:
+                  - !GetAtt LoadsTable.Arn
+                  - !GetAtt AuditLogTable.Arn
+
+  StockFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: StockLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-stock"
+      Handler: handlers.stock.handler
+      Role: !GetAtt StockRole.Arn
+      Events:
+        GetStock:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /stock
+            Method: GET
+        AddStock:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /stock
+            Method: POST
+        MakeLoad:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /loads
+            Method: POST
+
+  RequestsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-requests"
+      RetentionInDays: !Ref LogRetentionDays
+
+  RequestsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: requests
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${RequestsLogGroup.Arn}:*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt ProfilesTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:Query]
+                Resource:
+                  - !Sub "${ProfilesTable.Arn}/index/by_ref"
+                  - !Sub "${LoadsTable.Arn}/index/by_status"
+                  - !Sub "${RequestsTable.Arn}/index/by_item"
+              - Effect: Allow
+                Action: [dynamodb:GetItem]
+                Resource:
+                  - !GetAtt OrganisationsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:BatchGetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt RequestsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:BatchGetItem, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt LoadsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:BatchGetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt StopsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt StockTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:PutItem]
+                Resource:
+                  - !GetAtt NoticesTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource:
+                  - !GetAtt AuditLogTable.Arn
+
+  RequestsFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: RequestsLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-requests"
+      Handler: handlers.requests.handler
+      Role: !GetAtt RequestsRole.Arn
+      Events:
+        List:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /requests
+            Method: GET
+        Create:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /requests
+            Method: POST
+        Change:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /requests/{id}
+            Method: PATCH
+
+  AdminLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-admin"
+      RetentionInDays: !Ref LogRetentionDays
+
+  AdminRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: admin
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${AdminLogGroup.Arn}:*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt ProfilesTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:Query]
+                Resource:
+                  - !Sub "${ProfilesTable.Arn}/index/by_ref"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Scan, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt OrganisationsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource:
+                  - !GetAtt AuditLogTable.Arn
+
+  AdminFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: AdminLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-admin"
+      Handler: handlers.admin.handler
+      Role: !GetAtt AdminRole.Arn
+      Events:
+        ListOrgs:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /orgs
+            Method: GET
+        ChangeOrg:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /orgs/{id}
+            Method: PATCH
+        ChangeUser:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /users/{ref}/status
+            Method: PATCH
 
 Outputs:
   ApiUrl:

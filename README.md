@@ -45,6 +45,8 @@ Website (Stage 2). Copy `frontend/.env.example` to `frontend/.env.local`, fill i
 cd frontend && npm ci && npm run dev
 ```
 
+To look at screens without AWS, open `http://localhost:5173/?mock=shelter` (also `keeper`, `admin`, `volunteer`, `apply`, `confirm`). This works only in `npm run dev` and uses invented data.
+
 ```bash
 cd frontend && npm run build
 ```
@@ -56,7 +58,7 @@ licences are listed in `WRITEUP.md`.
 - [x] Stage 0. Contract: repo layout, `docs/API.md`, README, `.gitignore`, LICENSE
 - [x] Stage 1. Core rules: matching, claim, pickup, deliver, reduce, split and return, as functions with tests
 - [~] Stage 2. Live skeleton: `template.yaml`, sign-in, `GET /me` and `GET /loads`, seed script, `docs/DEPLOY.md`. Built and tested locally; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
-- [ ] Stage 3. Organisations, stock and requests
+- [~] Stage 3. Organisations, stock and requests: apply, approve, reject, suspend, stock, loads, requests, with phone screens. Built and tested locally on DynamoDB Local; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
 - [ ] Stage 4. Volunteer run
 - [ ] Stage 5. Mid-route changes
 - [ ] Stage 6. Admin and polish

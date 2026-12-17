@@ -28,14 +28,37 @@ def user_id_of(event):
     return claims["sub"]
 
 
+def body_of(event, allowed):
+    """The JSON body as a dict. Any field not in `allowed` is refused (400), so nothing is silently ignored."""
+    raw = event.get("body")
+    try:
+        data = json.loads(raw) if raw else {}
+    except (TypeError, ValueError):
+        raise RuleError("INVALID", "The request body must be JSON.")
+    if not isinstance(data, dict):
+        raise RuleError("INVALID", "The request body must be a JSON object.")
+    unknown = sorted(set(data) - set(allowed))
+    if unknown:
+        raise RuleError("INVALID", f"Unknown field: {unknown[0]}.")
+    return data
+
+
+def idempotency_key(event):
+    return (event.get("headers") or {}).get("idempotency-key")
+
+
+def path_id(event, name="id"):
+    return (event.get("pathParameters") or {}).get(name, "")
+
+
 def reply(status, body):
     return {"statusCode": status, "headers": {"Content-Type": "application/json"}, "body": json.dumps(body)}
 
 
-def serve(event, work):
+def serve(event, work, success=200):
     """Run `work(db, user_id)`. Log only the error code, never names, emails or tokens."""
     try:
-        return reply(200, work(database(), user_id_of(event)))
+        return reply(success, work(database(), user_id_of(event)))
     except RuleError as error:
         log.info("rule error %s", error.code)
         return reply(error.status, error.body())

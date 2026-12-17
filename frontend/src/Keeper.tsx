@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useState } from "react";
+import { addStock, getMyLoads, getStock, makeLoad, type KeeperLoad, type StockRow } from "./api";
+import { Choice, Field, ITEM_SIZES, Problem, Progress, SignOut, problemText, useAction } from "./ui";
+
+const LOAD_WORDS: Record<KeeperLoad["status"], string> = {
+  AVAILABLE: "On the shelf", CLAIMED: "Claimed by a volunteer", IN_TRANSIT: "On the road", CLOSED: "Finished",
+};
+
+function ItemForm(props: { title: string; label: string; button: string; hint: string; onSubmit: (item: string, size: string, qty: number) => Promise<unknown>; onDone: () => void }) {
+  const [item, setItem] = useState("blanket");
+  const [size, setSize] = useState("double");
+  const [qty, setQty] = useState("");
+  const { busy, problem, run } = useAction();
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); run(() => props.onSubmit(item, size, Number(qty)), () => { setQty(""); props.onDone(); }); }}>
+      <h2>{props.title}</h2>
+      <Choice label="Item" value={item} onChange={(v) => { setItem(v); setSize(ITEM_SIZES[v][0]); }} options={[["blanket", "Blankets"], ["jacket", "Jackets"]]} />
+      <Choice label="Size" value={size} onChange={setSize} options={ITEM_SIZES[item].map((s): [string, string] => [s, s])} />
+      <Field label={props.label} type="number" value={qty} onChange={setQty} hint={props.hint} />
+      <Problem text={problem} />
+      <button className="primary" disabled={busy}>{busy ? "Please wait…" : props.button}</button>
+    </form>
+  );
+}
+
+export default function Keeper({ name, onSignedOut }: { name: string; onSignedOut: () => void }) {
+  const [stock, setStock] = useState<StockRow[] | null>(null);
+  const [loads, setLoads] = useState<KeeperLoad[]>([]);
+  const [problem, setProblem] = useState("");
+  const [form, setForm] = useState<"" | "stock" | "load">("");
+
+  const refresh = useCallback(async () => {
+    try {
+      const [s, l] = await Promise.all([getStock(), getMyLoads()]);
+      setStock(s.stock); setLoads(l.loads); setProblem("");
+    } catch (error) { setProblem(problemText(error)); }
+  }, []);
+  useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
+  const done = () => { setForm(""); refresh(); };
+
+  return (
+    <main>
+      <h1>{name}: stock</h1>
+      <Problem text={problem} />
+      {form === "" && (
+        <>
+          <button className="primary" onClick={() => setForm("stock")}>Record donated items</button>
+          <button onClick={() => setForm("load")}>Make a load</button>
+        </>
+      )}
+      {form === "stock" && <ItemForm title="Record donated items" label="How many were donated?" button="Add to stock" hint="A whole number from 1 to 500." onSubmit={addStock} onDone={done} />}
+      {form === "load" && <ItemForm title="Make a load" label="How many in this load?" button="Make the load" hint="Taken out of your stock. A volunteer can then claim it." onSubmit={makeLoad} onDone={done} />}
+      {form !== "" && <button className="link" onClick={() => setForm("")}>Back</button>}
+
+      <h2>On the shelf now</h2>
+      {stock && stock.length === 0 && <p>No stock yet. Record donated items first.</p>}
+      <ul className="cards">
+        {stock?.map((row) => <li key={row.item + row.size_label}><strong>{row.qty}</strong> {row.item}s, {row.size_label}</li>)}
+      </ul>
+
+      <h2>Our loads</h2>
+      {loads.length === 0 && <p>You have not made a load yet.</p>}
+      <ul className="cards">
+        {loads.map((load) => (
+          <li key={load.load_id}>
+            <h3>{load.size} {load.item}s, {load.size_label}</h3>
+            <p><strong>{LOAD_WORDS[load.status]}</strong></p>
+            <Progress parts={[
+              { label: "Delivered", value: load.delivered, className: "done" },
+              { label: "On the way", value: load.assigned, className: "moving" },
+              { label: "Not assigned", value: load.unassigned, className: "open" },
+              { label: "Returned", value: load.returned, className: "back" },
+            ]} />
+          </li>
+        ))}
+      </ul>
+      <SignOut onSignedOut={onSignedOut} />
+    </main>
+  );
+}

@@ -1,17 +1,28 @@
 import { accessToken } from "./auth";
+import { mockCall, mockMode } from "./mock";
 
-export type Profile = { ref: string; role: string; status: string; display_name: string; language: string; org_id: string | null };
-
-export type Load = {
-  load_id: string;
-  item: string;
-  size_label: string;
-  point_name: string;
-  shelter_name: string;
-  needed_by: "tonight" | "this_week" | "later";
-  match_qty: number;
-  distance_km: number;
+export type Org = {
+  org_id: string; type: "shelter" | "collection_point"; name: string; area: string;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED"; verified_how: string | null; applicant_ref: string;
 };
+export type Profile = {
+  ref: string; role: string; status: string; display_name: string; language: string; org_id: string | null;
+  org: Org | null;
+};
+export type Load = {
+  load_id: string; item: string; size_label: string; point_name: string; shelter_name: string;
+  needed_by: "tonight" | "this_week" | "later"; match_qty: number; distance_km: number;
+};
+export type KeeperLoad = {
+  load_id: string; item: string; size_label: string; size: number; delivered: number; assigned: number;
+  unassigned: number; returned: number; status: "AVAILABLE" | "CLAIMED" | "IN_TRANSIT" | "CLOSED"; created_at: string;
+};
+export type Request = {
+  request_id: string; item: string; size_label: string; urgency: "tonight" | "this_week" | "later";
+  needed: number; reserved: number; delivered: number; open: number;
+  status: "OPEN" | "PARTLY_COVERED" | "COVERED" | "MET" | "CANCELLED";
+};
+export type StockRow = { item: string; size_label: string; qty: number };
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
@@ -19,17 +30,38 @@ export class ApiError extends Error {
   }
 }
 
-async function get<T>(path: string): Promise<T> {
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (mockMode) return mockCall(method, path, body) as Promise<T>;
   const token = await accessToken();
   if (!token) throw new ApiError(401, "NO_TOKEN", "Please sign in again.");
-  const reply = await fetch(`${import.meta.env.VITE_API_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
-  const body = await reply.json().catch(() => ({}));
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (method !== "GET") {
+    headers["Content-Type"] = "application/json";
+    headers["Idempotency-Key"] = crypto.randomUUID(); // a repeated send of the same action counts once
+  }
+  const reply = await fetch(`${import.meta.env.VITE_API_URL}${path}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await reply.json().catch(() => ({}));
   if (!reply.ok) {
-    const error = body?.error;
+    const error = data?.error;
     throw new ApiError(reply.status, error?.code ?? "ERROR", error?.message ?? "Something went wrong. Try again.");
   }
-  return body as T;
+  return data as T;
 }
 
-export const getMe = () => get<Profile>("/me");
-export const getLoads = () => get<{ loads: Load[] }>("/loads");
+export const getMe = () => send<Profile>("GET", "/me");
+export const getLoads = () => send<{ loads: Load[] }>("GET", "/loads");
+export const applyForOrg = (type: string, name: string, area: string) => send<Org>("POST", "/org-applications", { type, name, area });
+export const getRequests = () => send<{ requests: Request[] }>("GET", "/requests");
+export const createRequest = (item: string, size_label: string, urgency: string, needed: number) =>
+  send<Request>("POST", "/requests", { item, size_label, urgency, needed });
+export const changeRequest = (id: string, change: { needed: number } | { cancel: true }) => send<Request>("PATCH", `/requests/${id}`, change);
+export const getStock = () => send<{ stock: StockRow[] }>("GET", "/stock");
+export const addStock = (item: string, size_label: string, add: number) => send<StockRow>("POST", "/stock", { item, size_label, add });
+export const getMyLoads = () => send<{ loads: KeeperLoad[] }>("GET", "/loads?mine=1");
+export const makeLoad = (item: string, size_label: string, size: number) => send<KeeperLoad>("POST", "/loads", { item, size_label, size });
+export const getOrgs = () => send<{ orgs: Org[] }>("GET", "/orgs");
+export const setOrgStatus = (id: string, status: string, verified_how?: string) =>
+  send<Org>("PATCH", `/orgs/${id}`, verified_how ? { status, verified_how } : { status });
+export const setUserStatus = (ref: string, status: "ACTIVE" | "SUSPENDED") => send<Profile>("PATCH", `/users/${ref}/status`, { status });

@@ -19,3 +19,19 @@ button:focus-visible, input:focus-visible { outline: 3px solid #1a5fb4; outline-
 .loads li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 14px; }
 .loads p { margin: 4px 0; }
 footer { text-align: center; padding: 16px; font-size: 0.85rem; color: #444; }
+h3 { font-size: 1.05rem; margin: 0 0 6px; }
+select { font: inherit; padding: 12px; min-height: 48px; border: 2px solid #555; border-radius: 8px; background: #fff; }
+select:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+main > button:not(.link), form > button { width: 100%; margin-top: 8px; }
+button:not(.primary):not(.link) { background: #fff; border: 2px solid #7a2e12; color: #7a2e12; font-weight: 600; padding: 0 14px; }
+button.danger { background: #7a1212; color: #fff; border: 2px solid #7a1212; font-weight: 700; }
+.cards { list-style: none; padding: 0; display: grid; gap: 12px; }
+.cards li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 14px; }
+.cards p { margin: 4px 0; }
+.row { display: grid; gap: 8px; margin-top: 8px; }
+.bar { display: flex; height: 18px; border: 2px solid #333; border-radius: 6px; overflow: hidden; background: #fff; margin: 8px 0 4px; }
+.bar .done { background: #1e6b2e; }
+.bar .moving { background: repeating-linear-gradient(45deg, #1a5fb4 0 6px, #7aa7e0 6px 12px); }
+.bar .open { background: repeating-linear-gradient(-45deg, #fff 0 5px, #bbb 5px 10px); }
+.bar .back { background: #8a6d00; }
+.legend { font-size: 0.9rem; color: #333; margin: 0 !important; }

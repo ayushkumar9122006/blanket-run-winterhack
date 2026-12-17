@@ -9,6 +9,8 @@
 | Claude Code (Anthropic) | Commercial tool | Wrote and reviewed code with the team. A team member reviews and merges every change |
 | boto3 | Apache-2.0 | Backend, DynamoDB and seed script |
 | pytest | MIT | Backend tests only |
+| PyYAML | MIT | Backend tests only (reads `template.yaml` to check IAM roles) |
+| Playwright | Apache-2.0 | Phone-size screenshots of mock screens (not in the repo) |
 | React, React DOM | MIT | Frontend |
 | Vite, @vitejs/plugin-react | MIT | Frontend build |
 | TypeScript | Apache-2.0 | Frontend |

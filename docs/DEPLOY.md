@@ -1,4 +1,9 @@
-# Deploying Blanket Run (Stage 2)
+# Deploying Blanket Run (Stage 2 and 3)
+
+> Stage 3 adds four Lambda functions (orgs, stock, requests, admin) and their roles to `template.yaml`, and
+> widens `me`. No new commands: run section "Deploy" again with the same `sam deploy`. Then, as the admin
+> made by `scripts/seed.py`, open the site and approve a test application to check "pending is blocked,
+> approved works". Nothing in Stage 3 has been run against AWS.
 
 Region is always **ap-south-1** (Mumbai). Everything except the website is created by one file, `template.yaml`.
 The website is connected in the Amplify console.

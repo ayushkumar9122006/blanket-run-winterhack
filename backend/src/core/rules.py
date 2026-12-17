@@ -10,8 +10,10 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from boto3.dynamodb.conditions import Key
+
 from . import ledger, matching
-from .db import Tx, audit_id, batch_get, get, query_index, run
+from .db import Tx, audit_id, batch_get, get, plain, query_index, run
 from .errors import RuleError, StaleRead
 
 ITEMS = {"blanket": ("single", "double"), "jacket": ("child", "S", "M", "L", "XL")}
@@ -82,7 +84,7 @@ def require_role(actor, *roles):
 def require_org(db, actor, org_type):
     org = get(db, "Organisations", org_id=actor.org_id) if actor.org_id else None
     if not org or org["type"] != org_type or org["status"] != "APPROVED":
-        raise RuleError("FORBIDDEN", "Your organisation is not approved yet. Wait for an admin.")
+        raise RuleError("FORBIDDEN", "Your organisation is not approved, or it is suspended. Contact the admin.")
     return org
 
 
@@ -106,6 +108,16 @@ def load_actor(db, user_id):
 
 
 PUBLIC_PROFILE_FIELDS = ("ref", "role", "status", "display_name", "language", "org_id")
+ORG_TYPES = {"shelter": "shelter", "collection_point": "keeper"}  # organisation type -> role of its member
+# Fixed area centres (PLAN.md section 10). The server picks the coordinates, never the browser.
+AREAS = {
+    "Gandhi Maidan": (25.617, 85.145), "Kankarbagh": (25.594, 85.160), "Rajendra Nagar": (25.603, 85.165),
+    "Boring Road": (25.615, 85.115), "Danapur": (25.630, 85.045),
+}
+ORG_KEY_PREFIX = "key#"  # marker items in Organisations that stop the same name and area applying twice
+ORG_TRANSITIONS = {  # (from, to) pairs an admin may make
+    ("PENDING", "APPROVED"), ("PENDING", "REJECTED"), ("APPROVED", "SUSPENDED"), ("SUSPENDED", "APPROVED"),
+}
 
 
 def get_or_create_profile(db, user_id):
@@ -126,6 +138,15 @@ def get_or_create_profile(db, user_id):
 def public_profile(profile):
     """What the browser may see. active_load_id and user_id stay on the server."""
     return {field: profile.get(field) for field in PUBLIC_PROFILE_FIELDS}
+
+
+def profile_with_org(db, profile):
+    """The public profile plus the person's organisation or application, so screens can say what is waiting."""
+    shown = public_profile(profile)
+    org_id = profile.get("org_id") or profile.get("application_org_id")
+    org = get(db, "Organisations", org_id=org_id) if org_id else None
+    shown["org"] = org_view(org) if org else None
+    return shown
 
 
 def open_loads_with_matches(db):
@@ -876,6 +897,192 @@ def _flag_stuck(db, load_id, now):
         return tx
 
     run(db, audit_id("system", f"sweep-stuck:{load_id}"), build, lambda: None)
+
+
+# ---------- organisations and admin ----------
+
+def clean_name(value):
+    if type(value) is not str or not 2 <= len(value.strip()) <= 80 or not value.isprintable():
+        raise RuleError("INVALID", "The name must be 2 to 80 letters or digits.")
+    return " ".join(value.split())
+
+
+def org_key(name, area):
+    plain_name = " ".join("".join(c if c.isalnum() else " " for c in name.lower()).split())
+    return f"{ORG_KEY_PREFIX}{plain_name}#{area}"
+
+
+def org_view(org):
+    fields = ("org_id", "type", "name", "area", "lat", "lng", "status", "verified_how", "applicant_ref")
+    return {field: org.get(field) for field in fields}
+
+
+def apply_org(db, actor, key, org_type, name, area, now=None):
+    """A volunteer applies for a shelter or collection point. The role changes only when an admin approves."""
+    now = now or utcnow()
+    require_role(actor, "volunteer")
+    if org_type not in ORG_TYPES:
+        raise RuleError("INVALID", "Type must be shelter or collection_point.")
+    if area not in AREAS:
+        raise RuleError("INVALID", f"Area must be one of: {', '.join(AREAS)}.")
+    name = clean_name(name)
+    log_id = idempotent_id(actor, key)
+    org_id = new_id("org")
+
+    def build(log_id):
+        profile = must_get(db, "Profiles", "profile", user_id=actor.user_id)
+        if profile.get("application_org_id"):
+            raise RuleError("DUPLICATE_ORG", "You have already applied. Wait for an admin to answer.")
+        if get(db, "Organisations", org_id=org_key(name, area)):
+            raise RuleError("DUPLICATE_ORG", "This organisation has already applied. Ask the admin.")
+        lat, lng = AREAS[area]
+        tx = Tx(db)
+        tx.put("Organisations", {"org_id": org_id, "type": org_type, "name": name, "area": area, "lat": lat,
+                                 "lng": lng, "status": "PENDING", "verified_how": None,
+                                 "applicant_ref": actor.ref, "created_at": iso(now)})
+        tx.put("Organisations", {"org_id": org_key(name, area), "is_key": True, "org_ref": org_id})
+        tx.update("Profiles", {"user_id": actor.user_id}, "SET #app = :org",
+                  {"#app": "application_org_id", "#role": "role", "#st": "status"},
+                  {":org": org_id, ":vol": "volunteer", ":active": "ACTIVE"},
+                  condition="attribute_not_exists(#app) AND #role = :vol AND #st = :active")
+        add_audit(tx, log_id, actor, "ORG_APPLIED", "org", org_id, None, {"type": org_type, "area": area}, now)
+        return tx
+
+    run(db, log_id, build, lambda: None)
+    return org_view(must_get(db, "Organisations", "organisation", org_id=_applied_org(db, log_id, org_id)))
+
+
+def _applied_org(db, log_id, org_id):
+    """On a repeated key, the first call's organisation is named in the audit entry."""
+    entry = get(db, "AuditLog", log_id=log_id)
+    return entry["entity_id"] if entry else org_id
+
+
+def list_orgs(db, actor, status=None):
+    """Admin only. A scan is fine here: there are few organisations."""
+    require_role(actor, "admin")
+    if status is not None and status not in ("PENDING", "APPROVED", "REJECTED", "SUSPENDED"):
+        raise RuleError("INVALID", "Status must be PENDING, APPROVED, REJECTED or SUSPENDED.")
+    kwargs = {"ConsistentRead": True, "FilterExpression": "attribute_not_exists(is_key)"}
+    orgs = []
+    while True:
+        reply = db.table("Organisations").scan(**kwargs)
+        orgs.extend(org_view(plain(o)) for o in reply["Items"])
+        if "LastEvaluatedKey" not in reply:
+            break
+        kwargs["ExclusiveStartKey"] = reply["LastEvaluatedKey"]
+    orgs = [o for o in orgs if status in (None, o["status"])]
+    return sorted(orgs, key=lambda o: (o["status"] != "PENDING", o["name"]))
+
+
+def set_org_status(db, actor, key, org_id, status, verified_how=None, now=None):
+    """Approve, reject, suspend or reactivate. Approving also gives the applicant the role and org_id,
+    in the same transaction as the status and the audit entry."""
+    now = now or utcnow()
+    require_role(actor, "admin")
+    if verified_how is not None:
+        verified_how = clean_name(verified_how)
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        org = get(db, "Organisations", org_id=org_id) if not org_id.startswith(ORG_KEY_PREFIX) else None
+        if org is None:
+            raise RuleError("NOT_FOUND", "This organisation does not exist. Refresh the page.")
+        if (org["status"], status) not in ORG_TRANSITIONS:
+            raise wrong_status(f"An organisation that is {org['status']} cannot become {status}.", org_view(org))
+        tx = Tx(db)
+        values = {":new": status, ":old": org["status"]}
+        sets = "SET #s = :new"
+        if verified_how:
+            sets += ", verified_how = :how"
+            values[":how"] = verified_how
+        tx.update("Organisations", {"org_id": org_id}, sets, {"#s": "status"}, values, condition="#s = :old")
+        if status == "APPROVED" and org["status"] == "PENDING":
+            _promote_applicant(db, tx, org)
+        add_audit(tx, log_id, actor, f"ORG_{status}", "org", org_id, {"status": org["status"]},
+                  {"status": status}, now)
+        return tx
+
+    run(db, log_id, build, lambda: None)
+    return org_view(must_get(db, "Organisations", "organisation", org_id=org_id))
+
+
+def _promote_applicant(db, tx, org):
+    profile = profile_by_ref(db, org["applicant_ref"])
+    if profile is None:
+        raise RuleError("APPLICANT_GONE", "The person who applied no longer has an account.")
+    if profile["status"] != "ACTIVE" or profile["role"] != "volunteer":
+        raise wrong_status("The applicant is suspended or already has another role.")
+    if profile.get("active_load_id"):
+        raise RuleError("HAS_ACTIVE_LOAD", "This person is carrying a load. Approve after they finish or return it.")
+    # The condition repeats the checks, so a claim made after our read makes the transaction fail and be read again.
+    tx.update("Profiles", {"user_id": profile["user_id"]}, "SET #role = :role, org_id = :org",
+              {"#role": "role", "#a": "active_load_id", "#st": "status"},
+              {":role": ORG_TYPES[org["type"]], ":org": org["org_id"], ":vol": "volunteer", ":active": "ACTIVE"},
+              condition="#role = :vol AND #st = :active AND attribute_not_exists(#a)")
+
+
+def set_user_status(db, actor, key, ref, status, now=None):
+    """Suspend or reactivate one account. Only status changes here, so no call can make an admin."""
+    now = now or utcnow()
+    require_role(actor, "admin")
+    if status not in ("ACTIVE", "SUSPENDED"):
+        raise RuleError("INVALID", "Status must be ACTIVE or SUSPENDED.")
+    if ref == actor.ref:
+        raise RuleError("FORBIDDEN", "You cannot change your own account.")
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        profile = profile_by_ref(db, ref)
+        if profile is None:
+            raise RuleError("NOT_FOUND", "This account does not exist. Refresh the page.")
+        if profile["status"] == status:
+            raise wrong_status(f"This account is already {status}.", public_profile(profile))
+        tx = Tx(db)
+        tx.update("Profiles", {"user_id": profile["user_id"]}, "SET #st = :new", {"#st": "status"},
+                  {":new": status, ":old": profile["status"]}, condition="#st = :old")
+        add_audit(tx, log_id, actor, f"USER_{status}", "user", ref, {"status": profile["status"]},
+                  {"status": status}, now)
+        return tx
+
+    run(db, log_id, build, lambda: None)
+    return public_profile(profile_by_ref(db, ref))
+
+
+# ---------- lists for the keeper and shelter screens ----------
+
+def list_stock(db, actor):
+    require_role(actor, "keeper")
+    org = require_org(db, actor, "collection_point")
+    rows, kwargs = [], {"ConsistentRead": True, "KeyConditionExpression": Key("point_id").eq(org["org_id"])}
+    while True:
+        reply = db.table("Stock").query(**kwargs)
+        rows.extend(plain(r) for r in reply["Items"])
+        if "LastEvaluatedKey" not in reply:
+            break
+        kwargs["ExclusiveStartKey"] = reply["LastEvaluatedKey"]
+    return sorted(({"item": r["item"], "size_label": r["size_label"], "qty": r["qty"]} for r in rows),
+                  key=lambda r: (r["item"], r["size_label"]))
+
+
+def list_loads_of_point(db, actor):
+    """The keeper's own loads. Indexes only find candidates; the table read decides."""
+    require_role(actor, "keeper")
+    org = require_org(db, actor, "collection_point")
+    ids = [h["load_id"] for status in ("AVAILABLE", "CLAIMED", "IN_TRANSIT", "CLOSED")
+           for h in query_index(db, "Loads", "by_status", "status", status)]
+    loads = batch_get(db, "Loads", "load_id", ids).values()
+    mine = [{k: v for k, v in load.items() if k != "stop_ids"} for load in loads if load["point_id"] == org["org_id"]]
+    return sorted(mine, key=lambda load: load["created_at"], reverse=True)
+
+
+def list_requests_of_shelter(db, actor):
+    require_role(actor, "shelter")
+    org = require_org(db, actor, "shelter")
+    ids = [h["request_id"] for item in ITEMS for h in query_index(db, "Requests", "by_item", "item", item)]
+    found = batch_get(db, "Requests", "request_id", ids).values()
+    mine = [{**r, "open": ledger.request_open(r)} for r in found if r["org_id"] == org["org_id"]]
+    return sorted(mine, key=lambda r: r["created_at"], reverse=True)
 
 
 def idempotent_id(actor, key):

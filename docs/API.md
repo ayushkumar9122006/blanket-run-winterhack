@@ -30,7 +30,7 @@ The rules behind each call are in `PLAN.md` §3. This file only says how to call
 | 401 | `NO_TOKEN` |
 | 403 | `FORBIDDEN` (wrong role, not yours, org not approved), `SUSPENDED` |
 | 404 | `NOT_FOUND` |
-| 409 | `ALREADY_CLAIMED`, `ACTIVE_LOAD_EXISTS`, `NOTHING_MATCHES`, `WRONG_STATUS`, `NOT_ENOUGH_STOCK`, `NEED_BELOW_DELIVERED`, `TOO_MANY_STOPS`, `DUPLICATE_ORG`, `ITEMS_IN_TRANSIT`, `CONFLICT` (still busy after 4 retries) |
+| 409 | `ALREADY_CLAIMED`, `ACTIVE_LOAD_EXISTS`, `NOTHING_MATCHES`, `WRONG_STATUS`, `NOT_ENOUGH_STOCK`, `NEED_BELOW_DELIVERED`, `TOO_MANY_STOPS`, `DUPLICATE_ORG`, `ITEMS_IN_TRANSIT`, `HAS_ACTIVE_LOAD` (approving someone who holds a load), `CONFLICT` (still busy after 4 retries) |
 
 ## Shapes
 
@@ -110,11 +110,11 @@ Always `needed = delivered + reserved + open`. `urgency` is one of `tonight`, `t
 ### Anyone signed in
 | Call | Body | Returns |
 | --- | --- | --- |
-| `GET /me` | | Profile. On first use, it creates a volunteer profile |
+| `GET /me` | | Profile plus `org` (the person's organisation or application, or null). On first use, it creates a volunteer profile |
 | `PATCH /me` | `{"display_name"?, "language"?}` | Profile |
 | `DELETE /me` | | 204. Gives 409 `ITEMS_IN_TRANSIT` if the user still holds items |
 | `GET /notices` | | `{"notices": [...]}` from the last 7 days, newest first |
-| `POST /org-applications` | `{"type", "name", "area", "lat", "lng"}` | 201 Org (PENDING). Gives 409 `DUPLICATE_ORG`. The role changes only when an admin approves |
+| `POST /org-applications` | `{"type", "name", "area"}` | 201 Org (PENDING). The server sets lat and lng from the area (Gandhi Maidan, Kankarbagh, Rajendra Nagar, Boring Road or Danapur). Gives 409 `DUPLICATE_ORG` (same name and area, or this person already applied). The applicant stays an ACTIVE volunteer until an admin approves |
 
 ### Keeper (approved collection point)
 | Call | Body | Returns |
@@ -152,6 +152,6 @@ Always `needed = delivered + reserved + open`. `urgency` is one of `tonight`, `t
 | `GET /dashboard` | | `{"totals": {"delivered", "on_the_road", "still_needed"}, "pending_orgs", "loads_needing_help": [...]}` |
 | `GET /audit?entity_id=&limit=50&next=` | | `{"entries": [...], "next"}` |
 | `GET /orgs?status=PENDING` | | `{"orgs": [...]}` |
-| `PATCH /orgs/{id}` | `{"status", "verified_how"?}` | Org. Approving sets the applicant's role. Suspending blocks its members |
-| `PATCH /users/{ref}/status` | `{"status": "ACTIVE" or "SUSPENDED"}` | Profile |
+| `PATCH /orgs/{id}` | `{"status", "verified_how"?}` | Org. Allowed: PENDING to APPROVED or REJECTED, APPROVED to SUSPENDED, SUSPENDED to APPROVED. Approving sets the applicant's role and `org_id` in the same transaction (409 `HAS_ACTIVE_LOAD` if they hold a load). Suspending blocks its members |
+| `PATCH /users/{ref}/status` | `{"status": "ACTIVE" or "SUSPENDED"}` | Profile. An admin cannot change their own account (403). No call can make an admin |
 | `POST /loads/{id}/reassign` | `{"request_id", "qty"}` | Load with a new PROPOSED stop. See `PLAN.md`, "Admin reassign" |
