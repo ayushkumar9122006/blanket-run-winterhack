@@ -1,4 +1,4 @@
-"""The volunteer's POST /stops/{id}/deliver. Accept and reject come in Stage 5."""
+"""The volunteer's POST /stops/{id}/accept, /reject and /deliver."""
 
 from core import rules
 from core.errors import RuleError
@@ -10,7 +10,19 @@ def _deliver(event, db, actor):
     return rules.deliver(db, actor, idempotency_key(event), path_id(event), data.get("qty"))
 
 
-ROUTES = {"POST /stops/{id}/deliver": _deliver}
+def _answer(rule):
+    """accept and reject take no body, so nothing from the browser is silently ignored."""
+    def route(event, db, actor):
+        body_of(event, ())
+        return rule(db, actor, idempotency_key(event), path_id(event))
+    return route
+
+
+ROUTES = {
+    "POST /stops/{id}/accept": _answer(rules.accept),
+    "POST /stops/{id}/reject": _answer(rules.reject),
+    "POST /stops/{id}/deliver": _deliver,
+}
 
 
 def handler(event, context):

@@ -6,6 +6,7 @@ Freeing items and matching them again are two transactions: if the second one fa
 are safely `unassigned` and the sweeper tries again.
 """
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,8 @@ from boto3.dynamodb.conditions import Key
 from . import ledger, matching
 from .db import Tx, audit_id, batch_get, get, plain, query_index, run
 from .errors import RuleError, StaleRead
+
+log = logging.getLogger(__name__)
 
 ITEMS = {"blanket": ("single", "double"), "jacket": ("child", "S", "M", "L", "XL")}
 URGENCIES = ("tonight", "this_week", "later")
@@ -259,6 +262,17 @@ def add_notice(tx, user_ref, kind, data, now):
                        "ttl": int((now + NOTICE_LIFETIME).timestamp())})
 
 
+def notices_of(db, actor, now=None):
+    """The caller's own notices from the last 7 days, newest first. The table's own expiry may lag,
+    so old ones are filtered here too."""
+    now = now or utcnow()
+    reply = db.table("Notices").query(
+        KeyConditionExpression="user_ref = :r", ExpressionAttributeValues={":r": actor.ref},
+        ScanIndexForward=False, ConsistentRead=True, Limit=100)
+    fresh = [plain(n) for n in reply["Items"] if int(n["ttl"]) > now.timestamp()]
+    return [{k: n[k] for k in ("notice_id", "type", "data", "read", "created_at")} for n in fresh]
+
+
 def change_stock(tx, point_id, item, size_label, delta):
     """ADD is safe without a version check. Taking items out also needs enough stock."""
     names = {"#qty": "qty", "#version": "version", "#item": "item", "#size": "size_label"}
@@ -448,8 +462,10 @@ def update_request(db, actor, key, request_id, needed=None, cancel=False, now=No
             tx.versioned("Loads", {"load_id": load["load_id"]}, load,
                          load_changes(load, assigned=-cut, unassigned=cut))
             add_notice(tx, load["volunteer_ref"], "ROUTE_CHANGED",
-                       {"load_id": load["load_id"], "request_id": request_id,
-                        "old_qty": stop["qty"], "new_qty": stop["qty"] - cut}, now)
+                       {"load_id": load["load_id"], "request_id": request_id, "stop_id": stop["stop_id"],
+                        "shelter_name": stop["shelter_name"], "old_qty": stop["qty"],
+                        "new_qty": stop["qty"] - cut, "old_needed": request["needed"],
+                        "new_needed": target, "cancelled": bool(cancel)}, now)
             touched[load["load_id"]] = (request["lat"], request["lng"]) if load["status"] == "IN_TRANSIT" else None
         tx.versioned("Requests", {"request_id": request_id}, request,
                      request_changes(request, reserved=-freed, needed=target, cancelled=cancel or None))
@@ -878,32 +894,38 @@ def offer_held_items(db, request, now):
 
 def sweep(db, now=None):
     """Release old claims, expire old proposals, retry unmatched items, flag stuck loads.
-    Never releases a picked-up load."""
+    Never releases a picked-up load. A load that fails is logged (its id and the error type only)
+    and the sweep goes on with the next one."""
     now = now or utcnow()
-    done = {"released": 0, "expired": 0, "flagged": 0}
-    for load in _loads_with_status(db, "CLAIMED"):
-        try:
-            if parse_time(load["claimed_at"]) + CLAIM_TIMEOUT < now:
-                release(db, SYSTEM, f"sweep-release:{load['load_id']}:{load['version']}", load["load_id"], now)
-                done["released"] += 1
-            elif load["unassigned"]:
-                offer_unassigned(db, load["load_id"], None, now)
-        except RuleError:
-            pass  # someone changed it meanwhile; the next sweep looks again
-    for load in _loads_with_status(db, "IN_TRANSIT"):
-        try:
-            for stop in active_stops(stops_of(db, load["stop_ids"])):
-                if stop["status"] == "PROPOSED" and parse_time(stop["expires_at"]) <= now:
-                    log_id = audit_id("system", f"sweep-expire:{stop['stop_id']}:{stop['version']}")
-                    _drop_stop(db, SYSTEM, log_id, stop["stop_id"], now, expired=True)
-                    done["expired"] += 1
-            offer_unassigned(db, load["load_id"], None, now, notify=False)
-            if parse_time(load["picked_up_at"]) + STUCK_AFTER < now and not load["help_requested"]:
-                _flag_stuck(db, load["load_id"], now)
-                done["flagged"] += 1
-        except RuleError:
-            pass
+    done = {"released": 0, "expired": 0, "flagged": 0, "failed": 0}
+    for status, one_load in (("CLAIMED", _sweep_claimed), ("IN_TRANSIT", _sweep_in_transit)):
+        for load in _loads_with_status(db, status):
+            try:
+                one_load(db, load, now, done)
+            except Exception as error:  # a RuleError means someone changed the load meanwhile; the next sweep looks again
+                done["failed"] += 1
+                log.warning("sweep skipped load %s: %s", load["load_id"], type(error).__name__)
     return done
+
+
+def _sweep_claimed(db, load, now, done):
+    if parse_time(load["claimed_at"]) + CLAIM_TIMEOUT < now:
+        release(db, SYSTEM, f"sweep-release:{load['load_id']}:{load['version']}", load["load_id"], now)
+        done["released"] += 1
+    elif load["unassigned"]:
+        offer_unassigned(db, load["load_id"], None, now)
+
+
+def _sweep_in_transit(db, load, now, done):
+    for stop in active_stops(stops_of(db, load["stop_ids"])):
+        if stop["status"] == "PROPOSED" and parse_time(stop["expires_at"]) <= now:
+            log_id = audit_id("system", f"sweep-expire:{stop['stop_id']}:{stop['version']}")
+            _drop_stop(db, SYSTEM, log_id, stop["stop_id"], now, expired=True)
+            done["expired"] += 1
+    offer_unassigned(db, load["load_id"], None, now, notify=False)
+    if parse_time(load["picked_up_at"]) + STUCK_AFTER < now and not load["help_requested"]:
+        _flag_stuck(db, load["load_id"], now)
+        done["flagged"] += 1
 
 
 def _loads_with_status(db, status):

@@ -14,7 +14,8 @@ def use_test_db(db, monkeypatch):
 
 def call(handler, user_id=None):
     claims = {"sub": user_id} if user_id else {}
-    event = {"requestContext": {"authorizer": {"jwt": {"claims": claims}}}, "routeKey": "GET /loads"}
+    route = "GET /me" if handler is me.handler else "GET /loads"  # API Gateway always sends the route key
+    event = {"requestContext": {"authorizer": {"jwt": {"claims": claims}}}, "routeKey": route}
     reply = handler(event, None)
     return reply["statusCode"], json.loads(reply["body"])
 
@@ -33,7 +34,7 @@ def test_me_creates_a_volunteer_once(world):
 
 def test_me_ignores_a_role_sent_by_the_browser(world):
     event = {"requestContext": {"authorizer": {"jwt": {"claims": {"sub": "cognito-sneaky", "custom:role": "admin"}}}},
-             "queryStringParameters": {"role": "admin"}, "body": json.dumps({"role": "admin"})}
+             "routeKey": "GET /me", "queryStringParameters": {"role": "admin"}, "body": json.dumps({"role": "admin"})}
     assert json.loads(me.handler(event, None)["body"])["role"] == "volunteer"
 
 

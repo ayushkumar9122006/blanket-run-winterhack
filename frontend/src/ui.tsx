@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError } from "./api";
 
 export const ITEM_SIZES: Record<string, string[]> = { blanket: ["single", "double"], jacket: ["child", "S", "M", "L", "XL"] };
@@ -63,4 +63,24 @@ export function Progress(props: { parts: { label: string; value: number; classNa
 
 export function SignOut({ onSignedOut }: { onSignedOut: () => void }) {
   return <button className="link" onClick={onSignedOut}>Sign out</button>;
+}
+
+/** The current time in milliseconds, updated every second, for countdowns. */
+export function useNow(every = 1000): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), every); return () => clearInterval(timer); }, [every]);
+  return now;
+}
+
+/** A button that asks "are you sure?" first, in plain words, before it does something that cannot be undone. */
+export function Confirm(props: { label: string; question: string; yes: string; keep: string; busy: boolean; onYes: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button onClick={() => setAsking(true)}>{props.label}</button>;
+  return (
+    <div className="row" role="group" aria-label={props.label}>
+      <p>{props.question}</p>
+      <button className="danger" disabled={props.busy} onClick={() => { setAsking(false); props.onYes(); }}>{props.yes}</button>
+      <button className="link" onClick={() => setAsking(false)}>{props.keep}</button>
+    </div>
+  );
 }

@@ -14,13 +14,15 @@ import pytest
 import yaml
 
 from core import rules
-from handlers import admin, http, loads, me, orgs, requests, stock, stops
+from datetime import timedelta
+
+from handlers import admin, http, loads, me, orgs, requests, stock, stops, sweeper
 from calls import call
 
 TEMPLATE = os.path.join(os.path.dirname(__file__), "..", "..", "template.yaml")
 FUNCTIONS = {  # logical function name -> (handler module, scenario below)
     "Me": me, "Orgs": orgs, "Stock": stock, "Requests": requests, "Loads": loads, "Stops": stops,
-    "Admin": admin,
+    "Admin": admin, "Sweeper": sweeper,
 }
 
 
@@ -110,6 +112,7 @@ def run_scenario(name, world, rec):
             assert call(me.handler, "brand-new-user", "GET /me")[0] == 200
             assert call(me.handler, shelter.user_id, "GET /me")[0] == 200
             assert call(me.handler, "brand-new-user", "GET /me")[0] == 200
+            assert call(me.handler, shelter.user_id, "GET /notices", key=False)[0] == 200
     elif name == "Orgs":
         world.admin()
         applicant = call(me.handler, "applicant", "GET /me")
@@ -141,6 +144,8 @@ def run_scenario(name, world, rec):
                         {"ref": ref})[0] == 200
     elif name == "Requests":
         requests_scenario(world, rec, keeper)
+    elif name == "Sweeper":
+        sweeper_scenario(world, rec, keeper)
     else:
         raise AssertionError(name)
 
@@ -167,6 +172,17 @@ def loads_scenario(world, rec, keeper):
         assert call(loads.handler, volunteer.user_id, "GET /my-runs", key=False)[0] == 200
         assert call(loads.handler, done.user_id, "GET /my-runs", key=False)[0] == 200
     assert world.load(load)["status"] == "IN_TRANSIT" and world.load(load)["size"] == 10
+    # The shelter cancels while she is on the road and nothing else matches: hold, return, the keeper confirms.
+    for request_id in world.active_stops(load):
+        rules.update_request(world.db, shelter, world.key(), request_id, cancel=True)
+    assert world.load(load)["unassigned"] == 10
+    act = lambda who, action, body=None: call(loads.handler, who.user_id, f"POST /loads/{{id}}/{action}", body,
+                                              {"id": load})[0]
+    with rec.watching():
+        assert act(volunteer, "hold", {"help": True}) == 200
+        assert act(volunteer, "return") == 200
+        assert act(keeper, "confirm-return") == 200
+    assert world.load(load)["returned"] == 10 and world.load(load)["status"] == "CLOSED"
 
 
 def stops_scenario(world, rec, keeper):
@@ -186,7 +202,14 @@ def stops_scenario(world, rec, keeper):
         assert deliver(first, load_a, 10) == 200
         assert deliver(second, load_b, 6) == 200
     assert world.load(load_a)["status"] == "CLOSED"
-    assert any(s["status"] == "PROPOSED" for s in world.load(load_b)["stops"])
+    offered = [s for s in world.load(load_b)["stops"] if s["status"] == "PROPOSED"]
+    assert offered
+    answer = lambda who, action, stop_id: call(stops.handler, who.user_id, f"POST /stops/{{id}}/{action}", None,
+                                               {"id": stop_id})[0]
+    with rec.watching():
+        assert answer(second, "accept", offered[0]["stop_id"]) == 200
+        assert answer(second, "reject", offered[0]["stop_id"]) == 200  # a CONFIRMED stop after pickup
+    assert world.load(load_b)["unassigned"] == 4
 
 
 def requests_scenario(world, rec, keeper):
@@ -222,6 +245,44 @@ def requests_scenario(world, rec, keeper):
     assert any(s["status"] == "PROPOSED" for s in world.load(load_c)["stops"])
 
 
+def sweeper_scenario(world, rec, keeper):
+    """Every path of the sweep, with the data made old on purpose: an old claim, a picked-up load that is
+    stuck, an expired offer that is matched again, and a claim that was left with unassigned items."""
+    t0 = rules.utcnow() - timedelta(hours=6)
+    # A: an old claim is released.
+    shelter_a, volunteer_a = world.shelter("Kankarbagh"), world.volunteer()
+    load_a = world.make_load(keeper, 10, size_label="single", now=t0)
+    world.ask(shelter_a, 10, size_label="single", now=t0)
+    rules.claim(world.db, volunteer_a, world.key(), load_a, t0)
+    # B: picked up long ago, its first offer has expired, another shelter can take the items.
+    shelter_b, shelter_c, volunteer_b = world.shelter("Rajendra Nagar"), world.shelter("Boring Road"), world.volunteer()
+    load_b = world.make_load(keeper, 12, size_label="double", now=t0)
+    request_b = world.ask(shelter_b, 12, size_label="double", now=t0)
+    rules.claim(world.db, volunteer_b, world.key(), load_b, t0)
+    rules.pickup(world.db, volunteer_b, world.key(), load_b, t0)
+    world.ask(shelter_c, 12, size_label="double", now=t0 + timedelta(minutes=1))
+    rules.update_request(world.db, shelter_b, world.key(), request_b, cancel=True, now=t0 + timedelta(minutes=2))
+    world.ask(world.shelter("Danapur"), 12, size_label="double")  # takes the items after the offer to C expires
+    # C: the second step of a cut failed earlier, so a fresh claim holds unassigned items.
+    shelter_e, volunteer_c = world.shelter("Gandhi Maidan"), world.volunteer()
+    load_c = world.make_load(keeper, 20, size_label="single")
+    request_c = world.ask(shelter_e, 20, size_label="single")
+    rules.claim(world.db, volunteer_c, world.key(), load_c)
+    real_offer, rules.offer_unassigned = rules.offer_unassigned, lambda *args, **kwargs: None
+    try:
+        rules.update_request(world.db, shelter_e, world.key(), request_c, needed=8)
+    finally:
+        rules.offer_unassigned = real_offer
+    assert world.load(load_c)["unassigned"] == 12
+    with rec.watching():
+        done = sweeper.handler({}, None)
+    assert done["released"] == 1 and done["flagged"] == 1 and done["expired"] == 1 and done["failed"] == 0, done
+    assert world.load(load_a)["status"] == "AVAILABLE"
+    assert world.load(load_b)["help_requested"] is True
+    assert any(s["status"] == "PROPOSED" for s in world.load(load_b)["stops"])
+    assert world.load(load_c)["unassigned"] == 0 and world.load(load_c)["size"] < 20
+
+
 @pytest.mark.parametrize("name", list(FUNCTIONS))
 def test_role_matches_what_the_code_uses(name, world, rec, template):
     run_scenario(name, world, rec)
@@ -252,6 +313,10 @@ def test_each_function_has_its_own_role_and_the_routes_match_the_code(template):
         assert function["Role"] == {"GetAtt": f"{name}Role.Arn"}
         assert function["Handler"] == f"handlers.{module.__name__.split('.')[-1]}.handler"
         roles.add(function["Role"]["GetAtt"])
+        if name == "Sweeper":  # not behind the API: it runs on a schedule
+            assert [e["Type"] for e in function["Events"].values()] == ["ScheduleV2"]
+            assert [e["Properties"]["ScheduleExpression"] for e in function["Events"].values()] == ["rate(5 minutes)"]
+            continue
         routes = {f"{e['Properties']['Method']} {e['Properties']['Path']}" for e in function["Events"].values()}
         in_code = getattr(module, "ROUTES", None)
         if in_code is not None:

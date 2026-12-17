@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, claimLoad, deliverStop, getLoads, getMyRuns, pickupLoad, releaseLoad, type Load, type MyRuns, type Profile, type Run, type Stop } from "./api";
-import { Field, Problem, Progress, SignOut, URGENCY_LABEL, problemText, useAction } from "./ui";
+import {
+  ApiError, acceptStop, claimLoad, deliverStop, getLoads, getMyRuns, getNotices, holdLoad, pickupLoad, rejectStop, releaseLoad, returnLoad,
+  type Load, type MyRuns, type Notice, type Profile, type Run, type Stop,
+} from "./api";
+import { changeText, followStop, latestChange, openOffers, routeState, secondsLeft, startQty, timeLeftText } from "./route";
+import { Confirm, Field, Problem, Progress, SignOut, URGENCY_LABEL, problemText, useAction, useNow } from "./ui";
 
 const STOP_WORDS: Record<Stop["status"], string> = {
   CONFIRMED: "Promised", PROPOSED: "Offered, waiting for your answer", DELIVERED: "Delivered", CANCELLED: "Cancelled",
 };
 const itemName = (item: string, size: string) => `${item}s, ${size}`;
 
-/** The load ledger: one bar split into delivered, on the way, not assigned and returned, with numbers. */
-export function LoadLedger({ load }: { load: Pick<Run, "delivered" | "assigned" | "unassigned" | "returned"> }) {
+/** The load ledger: one bar split into delivered, on the way, not assigned and returned, with numbers.
+ *  Before pickup nothing is on the way yet: those items are only promised. (A label only; the server's numbers are the same.) */
+export function LoadLedger({ load }: { load: Pick<Run, "delivered" | "assigned" | "unassigned" | "returned" | "status"> }) {
   return (
     <Progress parts={[
       { label: "Delivered", value: load.delivered, className: "done" },
-      { label: "On the way", value: load.assigned, className: "moving" },
+      { label: load.status === "CLAIMED" ? "Promised" : "On the way", value: load.assigned, className: "moving" },
       { label: "Not assigned", value: load.unassigned, className: "open" },
       { label: "Returned", value: load.returned, className: "back" },
     ]} />
@@ -20,11 +25,14 @@ export function LoadLedger({ load }: { load: Pick<Run, "delivered" | "assigned" 
 }
 
 function DeliverForm({ stop, onDone }: { stop: Stop; onDone: () => void }) {
-  const [qty, setQty] = useState(String(stop.qty));
+  const [form, setForm] = useState(startQty(stop.qty));
+  const current = followStop(form, stop.qty); // a new quantity shows at once; an unchanged one never overwrites typing
+  if (current !== form) setForm(current);
   const { busy, problem, run } = useAction();
   return (
-    <form onSubmit={(e) => { e.preventDefault(); run(() => deliverStop(stop.stop_id, Number(qty))).finally(onDone); }}>
-      <Field label={`How many did you hand over at ${stop.shelter_name}?`} type="number" value={qty} onChange={setQty}
+    <form onSubmit={(e) => { e.preventDefault(); run(() => deliverStop(stop.stop_id, Number(current.text))).finally(onDone); }}>
+      <Field label={`How many did you hand over at ${stop.shelter_name}?`} type="number" value={current.text}
+        onChange={(text) => setForm({ ...current, text })}
         hint={`Up to ${stop.qty}. If you hand over fewer, we look for another shelter for the rest.`} />
       <Problem text={problem} />
       <button className="primary" disabled={busy}>{busy ? "Please wait…" : "I delivered these"}</button>
@@ -32,15 +40,79 @@ function DeliverForm({ stop, onDone }: { stop: Stop; onDone: () => void }) {
   );
 }
 
-function MyRun({ run, onChanged }: { run: Run; onChanged: () => void }) {
+/** One offered stop, with its own countdown and its own two buttons. */
+function Offer({ stop, unit, onChanged }: { stop: Stop; unit: string; onChanged: () => void }) {
+  const now = useNow();
+  const { busy, problem, run } = useAction();
+  return (
+    <li>
+      <strong>New stop: {stop.shelter_name}, {stop.area}</strong>
+      <p>{stop.qty} {unit}</p>
+      <p>Answer within {timeLeftText(secondsLeft(stop.expires_at, now))}. After that the offer goes away.</p>
+      <Problem text={problem} />
+      <button className="primary" disabled={busy} onClick={() => run(() => acceptStop(stop.stop_id)).finally(onChanged)}>{busy ? "Please wait…" : "Accept this stop"}</button>
+      <Confirm label="I can't do this" question={`We will look for another shelter for these ${stop.qty} ${unit}. You will not be offered ${stop.shelter_name} again on this run.`}
+        yes="Yes, I can't do this" keep="Keep the offer" busy={busy} onYes={() => run(() => rejectStop(stop.stop_id)).finally(onChanged)} />
+    </li>
+  );
+}
+
+/** No shelter wants some items: hold safely, take them back, or ask the admin. */
+function NoShelter({ run, onChanged }: { run: Run; onChanged: () => void }) {
+  const holdKey = `held:${run.load_id}`;
+  const [held, setHeld] = useState(() => sessionStorage.getItem(holdKey) === "1");
+  const hold = useAction();
+  const back = useAction();
+  const help = useAction();
+  const unit = `${run.item}s`;
+  return (
+    <div>
+      <Problem text={hold.problem || back.problem || help.problem} />
+      {held && <p className="notice">You are holding {run.unassigned} {unit} safely. If a shelter asks for them, we will offer them to you.</p>}
+      {run.help_requested && <p className="notice">The admin has been asked to help. Keep the items safe until they answer.</p>}
+      {!held && <button className="primary" disabled={hold.busy}
+        onClick={() => hold.run(() => holdLoad(run.load_id), () => { sessionStorage.setItem(holdKey, "1"); setHeld(true); onChanged(); })}>Hold them safely</button>}
+      <Confirm label={`Take them back to ${run.point_name}`} question={`The keeper confirms when you arrive. You cannot undo this, and the ${run.unassigned} ${unit} will not be offered to any shelter meanwhile.`}
+        yes="Yes, take them back" keep="Keep holding" busy={back.busy} onYes={() => back.run(() => returnLoad(run.load_id)).finally(onChanged)} />
+      {!run.help_requested && <button disabled={help.busy} onClick={() => help.run(() => holdLoad(run.load_id, true)).finally(onChanged)}>Ask the admin for help</button>}
+    </div>
+  );
+}
+
+/** "Your route changed": what changed, the new stops, and what to do. It stays until the volunteer answers or the offer runs out. */
+function RouteCard({ run, notices, onChanged }: { run: Run; notices: Notice[]; onChanged: () => void }) {
+  const now = useNow();
+  const state = routeState(run, now);
+  if (state.kind === "none") return null;
+  const change = changeText(latestChange(notices, run.load_id));
+  const unit = `${run.item}s`;
+  const title = state.kind === "return" ? "Take these items back"
+    : (change || state.kind === "offers") ? "Your route changed" : "Some items have no shelter yet";
+  return (
+    <section className="route-card" aria-labelledby="route-title">
+      <h2 id="route-title">{title}</h2>
+      {change && <p><strong>{change}</strong></p>}
+      {state.kind !== "return" && state.unassigned > 0 && <p>{state.unassigned} {unit} have no shelter yet.</p>}
+      {state.kind === "offers" && (
+        <ul className="offers">{openOffers(run, now).map((stop) => <Offer key={stop.stop_id} stop={stop} unit={unit} onChanged={onChanged} />)}</ul>
+      )}
+      {state.kind === "nothing" && <NoShelter run={run} onChanged={onChanged} />}
+      {state.kind === "return" && <p>Take the {state.unassigned} {unit} back to {run.point_name}. The keeper confirms when you arrive.</p>}
+    </section>
+  );
+}
+
+function MyRun({ run, notices, onChanged }: { run: Run; notices: Notice[]; onChanged: () => void }) {
   const [sure, setSure] = useState(false);
   const { busy, problem, run: act } = useAction();
+  const cannot = useAction();
   const stops = run.stops.filter((s) => s.status !== "CANCELLED");
   const next = run.status === "IN_TRANSIT" ? stops.find((s) => s.status === "CONFIRMED") : undefined;
 
   return (
     <>
       <h1>My run</h1>
+      <RouteCard run={run} notices={notices} onChanged={onChanged} />
       <section className="cards">
         <h2>{run.size} {itemName(run.item, run.size_label)}</h2>
         <p>{run.status === "CLAIMED" ? `Pick it up at ${run.point_name}.` : "You have these with you."}</p>
@@ -53,6 +125,13 @@ function MyRun({ run, onChanged }: { run: Run; onChanged: () => void }) {
             <strong>{i + 1}. {stop.shelter_name}</strong>, {stop.area}
             <p>{stop.status === "DELIVERED" ? `${stop.delivered_qty} of ${stop.qty}` : stop.qty} · {STOP_WORDS[stop.status]}</p>
             {stop === next && <DeliverForm stop={stop} onDone={onChanged} />}
+            {run.status === "IN_TRANSIT" && stop.status === "CONFIRMED" && (
+              <>
+                <Problem text={cannot.problem} />
+                <Confirm label="I can't deliver here" question={`These ${stop.qty} ${run.item}s will not go to ${stop.shelter_name}. We will look for another shelter. You will not be offered ${stop.shelter_name} again on this run.`}
+                  yes="Yes, I can't deliver here" keep="Keep this stop" busy={cannot.busy} onYes={() => cannot.run(() => rejectStop(stop.stop_id)).finally(onChanged)} />
+              </>
+            )}
           </li>
         ))}
       </ol>
@@ -90,14 +169,15 @@ function LoadCard({ load, busy, onClaim }: { load: Load; busy: boolean; onClaim:
 export default function Volunteer({ profile, onApply, onSignedOut }: { profile: Profile; onApply: () => void; onSignedOut: () => void }) {
   const [loads, setLoads] = useState<Load[] | null>(null);
   const [runs, setRuns] = useState<MyRuns | null>(null);
+  const [notices, setNotices] = useState<Notice[]>([]);
   const [problem, setProblem] = useState("");
   const [claiming, setClaiming] = useState("");
   const claim = useAction();
 
   const refresh = useCallback(async () => {
     try {
-      const [mine, open] = await Promise.all([getMyRuns(), getLoads()]);
-      setRuns(mine); setLoads(open.loads); setProblem("");
+      const [mine, open, news] = await Promise.all([getMyRuns(), getLoads(), getNotices()]);
+      setRuns(mine); setLoads(open.loads); setNotices(news.notices); setProblem("");
     } catch (error) { setProblem(problemText(error)); }
   }, []);
   useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]); // PLAN.md: every 5 seconds, no WebSockets
@@ -119,7 +199,7 @@ export default function Volunteer({ profile, onApply, onSignedOut }: { profile: 
       {org?.status === "PENDING" && <p className="notice">Your application for {org.name} is waiting for an admin. You can carry loads as a volunteer in the meantime.</p>}
       {org?.status === "REJECTED" && <p className="notice">Your application for {org.name} was not approved. Contact the admin if this is a mistake.</p>}
       <Problem text={problem} />
-      {active && <MyRun run={active} onChanged={refresh} />}
+      {active && <MyRun run={active} notices={notices} onChanged={refresh} />}
       {!active && (
         <>
           <h1>Loads near a need</h1>

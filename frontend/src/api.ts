@@ -17,6 +17,7 @@ export type Load = {
 export type KeeperLoad = {
   load_id: string; item: string; size_label: string; size: number; delivered: number; assigned: number;
   unassigned: number; returned: number; status: "AVAILABLE" | "CLAIMED" | "IN_TRANSIT" | "CLOSED"; created_at: string;
+  return_requested?: boolean; help_requested?: boolean; rejected_request_ids?: string[];
 };
 export type Request = {
   request_id: string; item: string; size_label: string; urgency: "tonight" | "this_week" | "later";
@@ -28,6 +29,7 @@ export type Stop = {
   status: "PROPOSED" | "CONFIRMED" | "DELIVERED" | "CANCELLED"; expires_at?: string;
 };
 export type Run = KeeperLoad & { point_name: string; stops: Stop[] };
+export type Notice = { notice_id: string; type: string; read: boolean; created_at: string; data: Record<string, any> };
 export type MyRuns = { active: Run | null; past: Omit<Run, "stops">[] };
 export type StockRow = { item: string; size_label: string; qty: number };
 
@@ -76,3 +78,9 @@ export const claimLoad = (id: string) => send<Run>("POST", `/loads/${id}/claim`)
 export const releaseLoad = (id: string) => send<Run>("POST", `/loads/${id}/release`);
 export const pickupLoad = (id: string) => send<Run>("POST", `/loads/${id}/pickup`);
 export const deliverStop = (id: string, qty: number) => send<Run>("POST", `/stops/${id}/deliver`, { qty });
+export const getNotices = () => send<{ notices: Notice[] }>("GET", "/notices");
+export const acceptStop = (id: string) => send<Run>("POST", `/stops/${id}/accept`);
+export const rejectStop = (id: string) => send<Run>("POST", `/stops/${id}/reject`);
+export const holdLoad = (id: string, help = false) => send<Run>("POST", `/loads/${id}/hold`, help ? { help: true } : {});
+export const returnLoad = (id: string) => send<Run>("POST", `/loads/${id}/return`);
+export const confirmReturn = (id: string) => send<KeeperLoad>("POST", `/loads/${id}/confirm-return`);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { addStock, getMyLoads, getStock, makeLoad, type KeeperLoad, type StockRow } from "./api";
-import { Choice, Field, ITEM_SIZES, Problem, Progress, SignOut, problemText, useAction } from "./ui";
+import { addStock, confirmReturn, getMyLoads, getStock, makeLoad, type KeeperLoad, type StockRow } from "./api";
+import { Choice, Field, ITEM_SIZES, Problem, SignOut, problemText, useAction } from "./ui";
+import { LoadLedger } from "./Volunteer";
 
 const LOAD_WORDS: Record<KeeperLoad["status"], string> = {
   AVAILABLE: "On the shelf", CLAIMED: "Claimed by a volunteer", IN_TRANSIT: "On the road", CLOSED: "Finished",
@@ -23,6 +24,19 @@ function ItemForm(props: { title: string; label: string; button: string; hint: s
   );
 }
 
+/** A volunteer is bringing items back. Stock goes up only when the keeper confirms, and only once. */
+function ReturnCard({ load, onDone }: { load: KeeperLoad; onDone: () => void }) {
+  const { busy, problem, run } = useAction();
+  return (
+    <li>
+      <h3>{load.unassigned} {load.item}s, {load.size_label}, coming back</h3>
+      <p>A volunteer could not find a shelter for these. Count them when they arrive, then confirm.</p>
+      <Problem text={problem} />
+      <button className="primary" disabled={busy} onClick={() => run(() => confirmReturn(load.load_id), onDone)}>{busy ? "Please wait…" : `I received these ${load.unassigned}`}</button>
+    </li>
+  );
+}
+
 export default function Keeper({ name, onSignedOut }: { name: string; onSignedOut: () => void }) {
   const [stock, setStock] = useState<StockRow[] | null>(null);
   const [loads, setLoads] = useState<KeeperLoad[]>([]);
@@ -37,6 +51,7 @@ export default function Keeper({ name, onSignedOut }: { name: string; onSignedOu
   }, []);
   useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
   const done = () => { setForm(""); refresh(); };
+  const coming = loads.filter((l) => l.status === "IN_TRANSIT" && l.return_requested && l.unassigned > 0);
 
   return (
     <main>
@@ -52,6 +67,13 @@ export default function Keeper({ name, onSignedOut }: { name: string; onSignedOu
       {form === "load" && <ItemForm title="Make a load" label="How many in this load?" button="Make the load" hint="Taken out of your stock. A volunteer can then claim it." onSubmit={makeLoad} onDone={done} />}
       {form !== "" && <button className="link" onClick={() => setForm("")}>Back</button>}
 
+      {coming.length > 0 && (
+        <>
+          <h2>Returned items to confirm</h2>
+          <ul className="cards">{coming.map((load) => <ReturnCard key={load.load_id} load={load} onDone={refresh} />)}</ul>
+        </>
+      )}
+
       <h2>On the shelf now</h2>
       {stock && stock.length === 0 && <p>No stock yet. Record donated items first.</p>}
       <ul className="cards">
@@ -65,12 +87,7 @@ export default function Keeper({ name, onSignedOut }: { name: string; onSignedOu
           <li key={load.load_id}>
             <h3>{load.size} {load.item}s, {load.size_label}</h3>
             <p><strong>{LOAD_WORDS[load.status]}</strong></p>
-            <Progress parts={[
-              { label: "Delivered", value: load.delivered, className: "done" },
-              { label: "On the way", value: load.assigned, className: "moving" },
-              { label: "Not assigned", value: load.unassigned, className: "open" },
-              { label: "Returned", value: load.returned, className: "back" },
-            ]} />
+            <LoadLedger load={load} />
           </li>
         ))}
       </ul>

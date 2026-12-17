@@ -1,6 +1,7 @@
-"""GET /loads, GET /my-runs and the volunteer's POST /loads/{id}/claim, /release and /pickup.
+"""GET /loads, GET /my-runs and POST /loads/{id}/claim, /release, /pickup, /hold, /return and /confirm-return.
 
-A volunteer sees AVAILABLE loads that match an open request. A keeper sees the point's own with ?mine=1.
+A volunteer sees AVAILABLE loads that match an open request. A keeper sees the point's own with ?mine=1
+and confirms returned items.
 """
 
 from core import rules
@@ -23,12 +24,23 @@ def _change(rule):
     return route
 
 
+def _hold(event, db, actor):
+    data = body_of(event, ("help",))
+    help_wanted = data.get("help", False)
+    if help_wanted is not False and help_wanted is not True:
+        raise RuleError("INVALID", "help must be true or false.")
+    return rules.hold(db, actor, idempotency_key(event), path_id(event), help_wanted)
+
+
 ROUTES = {
     "GET /loads": _list,
     "GET /my-runs": lambda event, db, actor: rules.my_runs(db, actor),
     "POST /loads/{id}/claim": _change(rules.claim),
     "POST /loads/{id}/release": _change(rules.release),
     "POST /loads/{id}/pickup": _change(rules.pickup),
+    "POST /loads/{id}/hold": _hold,
+    "POST /loads/{id}/return": _change(rules.request_return),
+    "POST /loads/{id}/confirm-return": _change(rules.confirm_return),
 }
 
 

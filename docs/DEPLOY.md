@@ -1,4 +1,14 @@
-# Deploying Blanket Run (Stage 2, 3 and 4)
+# Deploying Blanket Run (Stage 2 to 5)
+
+> Stage 5 adds routes and one function. `POST /stops/{id}/accept` and `/reject` go to the stops function.
+> `POST /loads/{id}/hold`, `/return` and `/confirm-return` go to the loads function, whose role can now also
+> write Notices and look up a profile by `ref`. `GET /notices` goes to the me function, whose role can now
+> query Notices. A new `sweeper` function runs every 5 minutes (EventBridge Scheduler, `rate(5 minutes)`)
+> with its own role. No new commands: run section "Deploy" again with the same `sam deploy`. To check
+> "20 to 8 on the live site": after `seed.py --reset`, claim and pick up the 20 blankets as the demo
+> volunteer, then as the shelter lower its need to 8. The volunteer's My run page shows "Your route changed"
+> within 5 seconds. To see the sweeper work, open CloudWatch Logs for `<stack>-sweeper`: each run logs counts
+> only. Nothing in Stage 5 has been run against AWS.
 
 > Stage 4 adds the routes `POST /loads/{id}/claim`, `/release`, `/pickup` and `GET /my-runs` to the loads
 > function, and a new stops function (`POST /stops/{id}/deliver`) with its own role. The loads, requests and

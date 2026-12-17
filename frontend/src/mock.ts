@@ -1,9 +1,10 @@
-// Mock data for design checks. It works only in `npm run dev`, with ?mock=shelter|keeper|admin|volunteer|volunteer-run|volunteer-road|apply|confirm in the address.
+// Mock data for design checks. It works only in `npm run dev`, with
+// ?mock=shelter|keeper|keeper-return|admin|volunteer|volunteer-run|volunteer-road|volunteer-changed|volunteer-nomatch|apply|confirm in the address.
 // It never talks to AWS. All names are invented.
-import { ApiError, type Load, type Org, type Run, type Stop } from "./api";
+import { ApiError, type KeeperLoad, type Load, type Notice, type Org, type Run, type Stop } from "./api";
 
 const asked = import.meta.env.DEV ? new URLSearchParams(location.search).get("mock") : null;
-export const mockMode: string | null = asked && ["shelter", "keeper", "admin", "volunteer", "volunteer-run", "volunteer-road", "apply", "confirm"].includes(asked) ? asked : null;
+export const mockMode: string | null = asked && ["shelter", "keeper", "keeper-return", "admin", "volunteer", "volunteer-run", "volunteer-road", "volunteer-changed", "volunteer-nomatch", "apply", "confirm"].includes(asked) ? asked : null;
 
 const org = (id: string, type: Org["type"], name: string, area: string, status: Org["status"], ref: string): Org =>
   ({ org_id: id, type, name, area, status, verified_how: status === "PENDING" ? null : "called the shelter", applicant_ref: ref });
@@ -21,14 +22,22 @@ const state = {
     { request_id: "rq_3", item: "blanket", size_label: "single", urgency: "later", needed: 6, reserved: 0, delivered: 6, open: 0, status: "MET" },
   ],
   stock: [{ item: "blanket", size_label: "double", qty: 42 }, { item: "blanket", size_label: "single", qty: 10 }, { item: "jacket", size_label: "M", qty: 8 }],
-  loads: [
+  loads: ([
     { load_id: "ld_1", item: "blanket", size_label: "double", size: 20, delivered: 0, assigned: 20, unassigned: 0, returned: 0, status: "CLAIMED", created_at: "2026-12-18T09:00:00Z" },
     { load_id: "ld_2", item: "jacket", size_label: "M", size: 12, delivered: 0, assigned: 0, unassigned: 12, returned: 0, status: "AVAILABLE", created_at: "2026-12-18T08:00:00Z" },
-  ],
+  ]) as KeeperLoad[],
 };
+
+if (mockMode === "keeper-return") {
+  state.loads.unshift({ load_id: "ld_3", item: "blanket", size_label: "double", size: 20, delivered: 8, assigned: 0, unassigned: 12, returned: 0, status: "IN_TRANSIT",
+    created_at: "2026-12-18T10:00:00Z", return_requested: true, help_requested: false } as KeeperLoad);
+}
 
 const stop = (n: number, shelter: string, area: string, qty: number, status: Stop["status"], delivered = 0): Stop =>
   ({ stop_id: `st_${n}`, load_id: "ld_a", request_id: `rq_${n}`, shelter_name: shelter, area, qty, delivered_qty: delivered, status });
+
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60000).toISOString();
+const onTheRoad = ["volunteer-road", "volunteer-changed", "volunteer-nomatch"].includes(mockMode ?? "");
 
 const volunteerState = {
   // ld_b is "taken by someone else" the moment you claim it, so the conflict message can be checked on a phone
@@ -36,13 +45,23 @@ const volunteerState = {
     { load_id: "ld_a", item: "blanket", size_label: "double", point_name: "Maidan Blanket Corner", shelter_name: "Asha Night Shelter", needed_by: "tonight", match_qty: 20, distance_km: 1.7 },
     { load_id: "ld_b", item: "jacket", size_label: "M", point_name: "Maidan Blanket Corner", shelter_name: "Lantern House", needed_by: "this_week", match_qty: 12, distance_km: 3.4 },
   ] as Load[],
-  active: (mockMode === "volunteer-run" || mockMode === "volunteer-road" ? {
+  active: (mockMode === "volunteer-run" || onTheRoad ? {
     load_id: "ld_a", item: "blanket", size_label: "double", point_name: "Maidan Blanket Corner", size: 20, status: mockMode === "volunteer-run" ? "CLAIMED" : "IN_TRANSIT",
-    delivered: mockMode === "volunteer-run" ? 0 : 8, assigned: mockMode === "volunteer-run" ? 20 : 12, unassigned: 0, returned: 0, created_at: "2026-12-18T09:00:00Z",
+    delivered: mockMode === "volunteer-road" ? 8 : 0, assigned: mockMode === "volunteer-run" || mockMode === "volunteer-changed" ? 20 : mockMode === "volunteer-nomatch" ? 8 : 12,
+    unassigned: mockMode === "volunteer-nomatch" ? 12 : 0, returned: 0, created_at: "2026-12-18T09:00:00Z",
+    return_requested: false, help_requested: false,
     stops: mockMode === "volunteer-run"
       ? [stop(1, "Asha Night Shelter", "Rajendra Nagar", 8, "CONFIRMED"), stop(2, "Lantern House", "Kankarbagh", 12, "CONFIRMED")]
-      : [stop(1, "Asha Night Shelter", "Rajendra Nagar", 8, "DELIVERED", 8), stop(2, "Lantern House", "Kankarbagh", 12, "CONFIRMED")],
+      : mockMode === "volunteer-changed"
+        ? [stop(1, "Asha Night Shelter", "Rajendra Nagar", 8, "CONFIRMED"), { ...stop(2, "Lantern House", "Kankarbagh", 12, "PROPOSED"), expires_at: inMinutes(12.7) }]
+        : mockMode === "volunteer-nomatch"
+          ? [stop(1, "Asha Night Shelter", "Rajendra Nagar", 8, "CONFIRMED")]
+          : [stop(1, "Asha Night Shelter", "Rajendra Nagar", 8, "DELIVERED", 8), stop(2, "Lantern House", "Kankarbagh", 12, "CONFIRMED")],
   } : null) as Run | null,
+  notices: (mockMode === "volunteer-changed" || mockMode === "volunteer-nomatch" ? [{
+    notice_id: "n_1", type: "ROUTE_CHANGED", read: false, created_at: new Date().toISOString(),
+    data: { load_id: "ld_a", shelter_name: "Asha Night Shelter", old_qty: 20, new_qty: 8, old_needed: 20, new_needed: 8, cancelled: false },
+  }] : []) as Notice[],
   past: [] as Omit<Run, "stops">[],
 };
 
@@ -52,6 +71,9 @@ const profiles: Record<string, object> = {
   "volunteer-run": { role: "volunteer", org: null, org_id: null },
   "volunteer-road": { role: "volunteer", org: null, org_id: null },
   shelter: { role: "shelter", org: org("org_3", "shelter", "Asha Night Shelter", "Rajendra Nagar", "APPROVED", "u_me"), org_id: "org_3" },
+  "keeper-return": { role: "keeper", org: org("org_5", "collection_point", "Maidan Blanket Corner", "Gandhi Maidan", "APPROVED", "u_me"), org_id: "org_5" },
+  "volunteer-changed": { role: "volunteer", org: null, org_id: null },
+  "volunteer-nomatch": { role: "volunteer", org: null, org_id: null },
   keeper: { role: "keeper", org: org("org_5", "collection_point", "Maidan Blanket Corner", "Gandhi Maidan", "APPROVED", "u_me"), org_id: "org_5" },
   admin: { role: "admin", org: null, org_id: null },
 };
@@ -93,6 +115,25 @@ function mockDeliver(stopId: string, qty: number): Run {
   return run;
 }
 
+/** accept or reject an offered stop, or reject a confirmed one after pickup. In the mock no other shelter ever matches. */
+function mockAnswer(stopId: string, accept: boolean): Run {
+  const run = volunteerState.active;
+  const found = run?.stops.find((s) => s.stop_id === stopId);
+  if (!run || !found || !(found.status === "PROPOSED" || (!accept && found.status === "CONFIRMED" && run.status === "IN_TRANSIT"))) {
+    throw new ApiError(409, "WRONG_STATUS", "This offer is no longer open. Check your run for the latest stops.");
+  }
+  if (accept) { found.status = "CONFIRMED"; delete found.expires_at; return run; }
+  found.status = "CANCELLED";
+  Object.assign(run, { assigned: run.assigned - found.qty, unassigned: run.unassigned + found.qty });
+  return run;
+}
+
+// For the screenshot script only: the shelter lowers what this stop needs, as if a request was reduced.
+if (mockMode) (window as any).mockCut = (stopId: string, qty: number) => {
+  const found = volunteerState.active?.stops.find((s) => s.stop_id === stopId);
+  if (found && volunteerState.active) { volunteerState.active.assigned -= found.qty - qty; volunteerState.active.unassigned += found.qty - qty; found.qty = qty; }
+};
+
 export async function mockCall(method: string, path: string, body?: any): Promise<unknown> {
   const key = `${method} ${path.replace(/\/(rq|org|ld|st)_\w+/, "/{id}").replace(/\/u_\w+/, "/{ref}")}`;
   const id = path.split("/")[2];
@@ -109,6 +150,21 @@ export async function mockCall(method: string, path: string, body?: any): Promis
     }
     case "POST /loads/{id}/pickup": return Object.assign(volunteerRun(id, "CLAIMED"), { status: "IN_TRANSIT" });
     case "POST /stops/{id}/deliver": return mockDeliver(id, body.qty);
+    case "GET /notices": return { notices: volunteerState.notices };
+    case "POST /stops/{id}/accept": return mockAnswer(id, true);
+    case "POST /stops/{id}/reject": return mockAnswer(id, false);
+    case "POST /loads/{id}/hold": {
+      const run = volunteerRun(id, "IN_TRANSIT");
+      if (body?.help) run.help_requested = true;
+      return run;
+    }
+    case "POST /loads/{id}/return": return Object.assign(volunteerRun(id, "IN_TRANSIT"), { return_requested: true });
+    case "POST /loads/{id}/confirm-return": {
+      const found = state.loads.find((l) => l.load_id === id);
+      if (!found || !found.return_requested) throw new ApiError(409, "WRONG_STATUS", "No return is waiting for this load.");
+      Object.assign(found, { returned: found.returned + found.unassigned, unassigned: 0, return_requested: false });
+      return found;
+    }
     case "GET /requests": return { requests: state.requests };
     case "POST /requests": {
       const made = { request_id: `rq_${state.requests.length + 1}`, ...body, reserved: 0, delivered: 0, open: body.needed, status: "OPEN" };

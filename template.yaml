@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Blanket Run, Stage 4 (sign-in, organisations, stock, loads, requests, admin approvals, volunteer run). Prototype with simulated data.
+Description: Blanket Run, Stage 5 (sign-in, organisations, stock, loads, requests, admin approvals, volunteer run, mid-route changes). Prototype with simulated data.
 
 Parameters:
   SiteUrl:
@@ -232,6 +232,9 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:GetItem]
                 Resource: !GetAtt OrganisationsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:Query]
+                Resource: !GetAtt NoticesTable.Arn
 
   MeFunction:
     Type: AWS::Serverless::Function
@@ -246,6 +249,12 @@ Resources:
           Properties:
             ApiId: !Ref Api
             Path: /me
+            Method: GET
+        GetNotices:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /notices
             Method: GET
 
   # ---------- Function: loads ----------
@@ -291,6 +300,9 @@ Resources:
                 Action: [dynamodb:UpdateItem]
                 Resource: !GetAtt StockTable.Arn
               - Effect: Allow
+                Action: [dynamodb:PutItem]
+                Resource: !GetAtt NoticesTable.Arn
+              - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem]
                 Resource: !GetAtt AuditLogTable.Arn
               - Effect: Allow
@@ -298,6 +310,7 @@ Resources:
                 Resource:
                   - !Sub "${LoadsTable.Arn}/index/by_status"
                   - !Sub "${RequestsTable.Arn}/index/by_item"
+                  - !Sub "${ProfilesTable.Arn}/index/by_ref"
 
   LoadsFunction:
     Type: AWS::Serverless::Function
@@ -337,8 +350,26 @@ Resources:
             ApiId: !Ref Api
             Path: /loads/{id}/pickup
             Method: POST
+        Hold:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /loads/{id}/hold
+            Method: POST
+        Return:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /loads/{id}/return
+            Method: POST
+        ConfirmReturn:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /loads/{id}/confirm-return
+            Method: POST
 
-  # ---------- Function: stops (deliver) ----------
+  # ---------- Function: stops (accept, reject, deliver) ----------
   StopsLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -395,6 +426,18 @@ Resources:
       Handler: handlers.stops.handler
       Role: !GetAtt StopsRole.Arn
       Events:
+        Accept:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /stops/{id}/accept
+            Method: POST
+        Reject:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /stops/{id}/reject
+            Method: POST
         Deliver:
           Type: HttpApi
           Properties:
@@ -673,6 +716,74 @@ Resources:
             ApiId: !Ref Api
             Path: /users/{ref}/status
             Method: PATCH
+
+  # ---------- Function: sweeper (every 5 minutes, not through the API) ----------
+  SweeperLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-sweeper"
+      RetentionInDays: !Ref LogRetentionDays
+
+  SweeperRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: sweeper
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${SweeperLogGroup.Arn}:*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+                Resource: !GetAtt ProfilesTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:Query]
+                Resource:
+                  - !Sub "${ProfilesTable.Arn}/index/by_ref"
+                  - !Sub "${LoadsTable.Arn}/index/by_status"
+                  - !Sub "${RequestsTable.Arn}/index/by_item"
+              - Effect: Allow
+                Action: [dynamodb:BatchGetItem]
+                Resource: !GetAtt OrganisationsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:BatchGetItem, dynamodb:UpdateItem]
+                Resource:
+                  - !GetAtt LoadsTable.Arn
+                  - !GetAtt RequestsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:BatchGetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !GetAtt StopsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem]
+                Resource: !GetAtt StockTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:PutItem]
+                Resource: !GetAtt NoticesTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: !GetAtt AuditLogTable.Arn
+
+  SweeperFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: SweeperLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-sweeper"
+      Handler: handlers.sweeper.handler
+      Role: !GetAtt SweeperRole.Arn
+      Timeout: 60
+      Events:
+        Every5Minutes:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(5 minutes)
 
 Outputs:
   ApiUrl:

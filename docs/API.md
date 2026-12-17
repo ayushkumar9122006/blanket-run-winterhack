@@ -95,7 +95,7 @@ Always `needed = delivered + reserved + open`. `urgency` is one of `tonight`, `t
 
 **Notice**
 ```json
-{"notice_id": "n_12", "type": "ROUTE_CHANGED", "data": {"load_id": "ld_91", "request_id": "rq_33", "old_qty": 20, "new_qty": 8},
+{"notice_id": "n_12", "type": "ROUTE_CHANGED", "data": {"load_id": "ld_91", "request_id": "rq_33", "stop_id": "st_5", "shelter_name": "Asha Night Shelter", "old_qty": 20, "new_qty": 8, "old_needed": 20, "new_needed": 8, "cancelled": false},
  "read": false, "created_at": "2026-12-18T10:30:00Z"}
 ```
 `type` is one of `ROUTE_CHANGED`, `STOP_PROPOSED`, `PROPOSAL_EXPIRED`, `CLAIM_RELEASED`, `NOTHING_MATCHES`,
