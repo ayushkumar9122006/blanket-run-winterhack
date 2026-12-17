@@ -13,7 +13,7 @@ Built for Winter Hacks 2026 (WeMakeDevs x AWS Builder Center).
 - `PLAN.md`: what we build and the rules. This is the source of truth.
 - `docs/API.md`: the API contract.
 - `CLAUDE.md`: working rules for Claude Code.
-- `docs/DEPLOY.md`: AWS deploy commands (added in Stage 2).
+- `docs/DEPLOY.md`: AWS deploy steps for a beginner, Mac Terminal first, CloudShell as the alternative.
 
 ## Layout
 | Folder | What goes there |
@@ -36,14 +36,26 @@ docker run -d -p 8000:8000 amazon/dynamodb-local
 cd backend && pip install -r requirements-dev.txt && python -m pytest -q
 ```
 
-The rules live in `backend/src/core` (`rules.py`, `matching.py`, `ledger.py`) as plain functions with no
-Lambda handlers. Libraries so far: boto3 (Apache-2.0), pytest (MIT, tests only).
-Frontend and deploy steps come in Stage 2.
+The rules live in `backend/src/core` (`rules.py`, `matching.py`, `ledger.py`) as plain functions. The Lambda
+handlers in `backend/src/handlers` only read the verified token, call a rule and return JSON.
+
+Website (Stage 2). Copy `frontend/.env.example` to `frontend/.env.local`, fill it in, then:
+
+```bash
+cd frontend && npm ci && npm run dev
+```
+
+```bash
+cd frontend && npm run build
+```
+
+Deploying to AWS, the demo data and deleting everything: see `docs/DEPLOY.md`. The libraries and their
+licences are listed in `WRITEUP.md`.
 
 ## Progress
 - [x] Stage 0. Contract: repo layout, `docs/API.md`, README, `.gitignore`, LICENSE
 - [x] Stage 1. Core rules: matching, claim, pickup, deliver, reduce, split and return, as functions with tests
-- [ ] Stage 2. Live skeleton: `template.yaml`, sign-in, `GET /me`, seeded data, `docs/DEPLOY.md`
+- [~] Stage 2. Live skeleton: `template.yaml`, sign-in, `GET /me` and `GET /loads`, seed script, `docs/DEPLOY.md`. Built and tested locally; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
 - [ ] Stage 3. Organisations, stock and requests
 - [ ] Stage 4. Volunteer run
 - [ ] Stage 5. Mid-route changes

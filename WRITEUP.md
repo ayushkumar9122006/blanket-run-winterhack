@@ -1,0 +1,19 @@
+# Blanket Run: write-up
+
+(Started in Stage 2. The full write-up comes in Stage 8.)
+
+## Tools and libraries
+
+| Name | Licence | Used for |
+| --- | --- | --- |
+| Claude Code (Anthropic) | Commercial tool | Wrote and reviewed code with the team. A team member reviews and merges every change |
+| boto3 | Apache-2.0 | Backend, DynamoDB and seed script |
+| pytest | MIT | Backend tests only |
+| React, React DOM | MIT | Frontend |
+| Vite, @vitejs/plugin-react | MIT | Frontend build |
+| TypeScript | Apache-2.0 | Frontend |
+| amazon-cognito-identity-js (6.x) | Apache-2.0 | Sign-in from the browser |
+| AWS SAM CLI, AWS CLI | Apache-2.0 | Deploying the stack (tools, not shipped) |
+| DynamoDB Local (Docker image) | AWS terms (to be confirmed in Stage 8), local testing only | Concurrency tests |
+
+All shelters, collection points and volunteers are simulated. There are no real users or deliveries.

@@ -1,0 +1,313 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Blanket Run, Stage 2 live skeleton (sign-in, GET /me, GET /loads). Prototype with simulated data.
+
+Parameters:
+  SiteUrl:
+    Type: String
+    Default: "https://placeholder.invalid"
+    Description: The Amplify address of the website, for example https://main.abc123.amplifyapp.com (no slash at the end). CORS allows only this and localhost.
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    CodeUri: backend/src
+    Timeout: 10
+    MemorySize: 256
+    Environment:
+      Variables:
+        TABLE_PREFIX: !Sub "${AWS::StackName}-"
+
+Resources:
+  # ---------- Sign-in ----------
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub "${AWS::StackName}-users"
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      MfaConfiguration: "OFF"
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+      Schema:
+        - Name: email
+          Required: true
+          Mutable: true
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: !Sub "${AWS::StackName}-web"
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 15
+      IdTokenValidity: 15
+      RefreshTokenValidity: 7
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+      # The browser can never write a role. Roles live only in the Profiles table.
+      ReadAttributes: [email]
+      WriteAttributes: [email]
+
+  # ---------- API ----------
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref SiteUrl
+          - http://localhost:5173
+        AllowMethods: [GET, POST, PATCH, DELETE, OPTIONS]
+        AllowHeaders: [Authorization, Content-Type, Idempotency-Key]
+        MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+      Auth:
+        DefaultAuthorizer: CognitoJwt
+        Authorizers:
+          CognitoJwt:
+            AuthorizationScopes: []
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"
+              audience:
+                - !Ref UserPoolClient
+
+  # ---------- Data: the 8 tables of core/tables.py ----------
+  ProfilesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Profiles"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: user_id, AttributeType: S}
+        - {AttributeName: ref, AttributeType: S}
+      KeySchema:
+        - {AttributeName: user_id, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: by_ref
+          KeySchema:
+            - {AttributeName: ref, KeyType: HASH}
+          Projection: {ProjectionType: KEYS_ONLY}
+
+  OrganisationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Organisations"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: org_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: org_id, KeyType: HASH}
+
+  StockTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Stock"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: point_id, AttributeType: S}
+        - {AttributeName: item_size, AttributeType: S}
+      KeySchema:
+        - {AttributeName: point_id, KeyType: HASH}
+        - {AttributeName: item_size, KeyType: RANGE}
+
+  LoadsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Loads"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: load_id, AttributeType: S}
+        - {AttributeName: status, AttributeType: S}
+      KeySchema:
+        - {AttributeName: load_id, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: by_status
+          KeySchema:
+            - {AttributeName: status, KeyType: HASH}
+            - {AttributeName: load_id, KeyType: RANGE}
+          Projection: {ProjectionType: KEYS_ONLY}
+
+  RequestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Requests"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: request_id, AttributeType: S}
+        - {AttributeName: item, AttributeType: S}
+        - {AttributeName: created_at, AttributeType: S}
+      KeySchema:
+        - {AttributeName: request_id, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: by_item
+          KeySchema:
+            - {AttributeName: item, KeyType: HASH}
+            - {AttributeName: created_at, KeyType: RANGE}
+          Projection: {ProjectionType: KEYS_ONLY}
+
+  StopsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Stops"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: stop_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: stop_id, KeyType: HASH}
+
+  NoticesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Notices"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: user_ref, AttributeType: S}
+        - {AttributeName: notice_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: user_ref, KeyType: HASH}
+        - {AttributeName: notice_id, KeyType: RANGE}
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  AuditLogTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-AuditLog"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: log_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: log_id, KeyType: HASH}
+
+  # ---------- Function: me ----------
+  MeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-me"
+      RetentionInDays: !Ref LogRetentionDays
+
+  MeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: me
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${MeLogGroup.Arn}:*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: !GetAtt ProfilesTable.Arn
+
+  MeFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: MeLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-me"
+      Handler: handlers.me.handler
+      Role: !GetAtt MeRole.Arn
+      Events:
+        GetMe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /me
+            Method: GET
+
+  # ---------- Function: loads ----------
+  LoadsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-loads"
+      RetentionInDays: !Ref LogRetentionDays
+
+  LoadsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: loads
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${LoadsLogGroup.Arn}:*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem]
+                Resource: !GetAtt ProfilesTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:BatchGetItem]
+                Resource:
+                  - !GetAtt LoadsTable.Arn
+                  - !GetAtt RequestsTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:Query]
+                Resource:
+                  - !Sub "${LoadsTable.Arn}/index/by_status"
+                  - !Sub "${RequestsTable.Arn}/index/by_item"
+
+  LoadsFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: LoadsLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-loads"
+      Handler: handlers.loads.handler
+      Role: !GetAtt LoadsRole.Arn
+      Events:
+        GetLoads:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /loads
+            Method: GET
+
+Outputs:
+  ApiUrl:
+    Description: Value for VITE_API_URL
+    Value: !GetAtt Api.ApiEndpoint
+  UserPoolId:
+    Description: Value for VITE_USER_POOL_ID
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Value for VITE_USER_POOL_CLIENT_ID
+    Value: !Ref UserPoolClient
+  TablePrefix:
+    Description: Value for seed.py --prefix
+    Value: !Sub "${AWS::StackName}-"

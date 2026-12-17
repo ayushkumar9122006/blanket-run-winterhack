@@ -105,6 +105,50 @@ def load_actor(db, user_id):
     return Actor(user_id, profile["ref"], profile["role"], profile.get("org_id"))
 
 
+PUBLIC_PROFILE_FIELDS = ("ref", "role", "status", "display_name", "language", "org_id")
+
+
+def get_or_create_profile(db, user_id):
+    """First sign-in makes a volunteer. The role is never taken from the caller."""
+    profile = get(db, "Profiles", user_id=user_id)
+    if profile is None:
+        profile = {"user_id": user_id, "ref": new_id("u"), "role": "volunteer", "status": "ACTIVE",
+                   "display_name": "Volunteer", "language": "en"}
+        try:
+            db.table("Profiles").put_item(Item=profile, ConditionExpression="attribute_not_exists(user_id)")
+        except db.client.exceptions.ConditionalCheckFailedException:
+            profile = get(db, "Profiles", user_id=user_id)  # two first calls at once: the other one won
+    if profile["status"] == "SUSPENDED":
+        raise RuleError("SUSPENDED", "Your account is suspended. Contact the admin.")
+    return profile
+
+
+def public_profile(profile):
+    """What the browser may see. active_load_id and user_id stay on the server."""
+    return {field: profile.get(field) for field in PUBLIC_PROFILE_FIELDS}
+
+
+def open_loads_with_matches(db):
+    """AVAILABLE loads that match an open request, each with match_qty and distance_km."""
+    hits = query_index(db, "Loads", "by_status", "status", "AVAILABLE")
+    loads = batch_get(db, "Loads", "load_id", [h["load_id"] for h in hits]).values()
+    shown = []
+    for load in loads:
+        if load["status"] != "AVAILABLE":  # the index may lag behind the table
+            continue
+        origin = point_origin(load)
+        ranked = candidates(db, load, origin, set(load["rejected_request_ids"]))
+        plan = matching.plan_stops(load["unassigned"], ranked, STOP_LIMIT)
+        if not plan:
+            continue
+        first = plan[0][0]
+        shown.append({**{k: v for k, v in load.items() if k not in ("stop_ids", "version")},
+                      "match_qty": sum(qty for _, qty in plan),
+                      "distance_km": round(matching.haversine_km(origin, (first["lat"], first["lng"])), 1),
+                      "needed_by": first["urgency"], "shelter_name": first["org_name"]})
+    return sorted(shown, key=lambda l: (matching.URGENCY_RANK[l["needed_by"]], l["distance_km"], l["load_id"]))
+
+
 def profile_by_ref(db, ref):
     for hit in query_index(db, "Profiles", "by_ref", "ref", ref):
         profile = get(db, "Profiles", user_id=hit["user_id"])

@@ -1,0 +1,21 @@
+:root { font-family: system-ui, sans-serif; color: #1a1a1a; background: #f6f4ef; font-size: 18px; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #7a2e12; color: #fff; padding: 14px 16px; }
+main { max-width: 480px; margin: 0 auto; padding: 16px; min-height: 70vh; }
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1.1rem; margin: 0 0 6px; }
+form { display: grid; gap: 14px; }
+.field { display: grid; gap: 4px; font-weight: 600; }
+.field input { font: inherit; padding: 12px; min-height: 48px; border: 2px solid #555; border-radius: 8px; }
+.field small { font-weight: 400; color: #444; }
+button { font: inherit; min-height: 48px; border-radius: 8px; cursor: pointer; }
+button.primary { background: #7a2e12; color: #fff; border: 0; font-weight: 700; }
+button:disabled { opacity: 0.6; }
+button.link { background: none; border: 0; color: #7a2e12; text-decoration: underline; padding: 8px 0; }
+button:focus-visible, input:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+.notice { background: #fff3cd; border: 2px solid #8a6d00; padding: 10px 12px; border-radius: 8px; }
+.loads { list-style: none; padding: 0; display: grid; gap: 12px; }
+.loads li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 14px; }
+.loads p { margin: 4px 0; }
+footer { text-align: center; padding: 16px; font-size: 0.85rem; color: #444; }
