@@ -40,7 +40,7 @@ h1 { font-size: 1.75rem; }
 h2 { font-size: 1.25rem; }
 h3 { font-size: 1.08rem; }
 main > h1:first-child, main > section:first-child, .scene + h1, .town-key + h1 { margin-top: 0.6rem; }
-main > .scene { margin: -16px -20px 10px; } /* the sky starts right under the header, edge to edge */
+main > section.scene { margin: -16px -20px 10px; } /* beats main > section:first-child: the sky starts right under the header, edge to edge */
 li > h2:first-child, li > h3:first-child, section > h2:first-child, form > h2:first-child { margin-top: 0; }
 p { margin: 0.5rem 0; }
 .big { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 0.15em; }
@@ -55,7 +55,7 @@ p { margin: 0.5rem 0; }
 .scene.tall { min-height: 380px; }
 .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
 .moon { position: absolute; right: 30px; top: 22px; width: 42px; height: 42px; border-radius: 50%; background: #fffbe9; box-shadow: 0 0 50px 16px #fff6cf55; }
-.far { position: absolute; left: 0; bottom: 54px; width: 100%; height: 150px; }
+.far { position: absolute; left: 0; bottom: 54px; width: 2340px; height: 150px; } /* real shape, repeated sideways, never stretched */
 .ground { position: absolute; left: 0; bottom: -1px; width: 100%; height: 88px; z-index: 3; }
 .say { position: relative; z-index: 7; padding: 0 20px; margin-right: 76px; color: #fff; font-weight: 700; font-size: 1.05rem; line-height: 1.2; }
 .sky-n { display: block; font: 400 104px/0.8 "Modak", "Baloo 2", sans-serif; color: #fff; margin: 6px 0 -4px; font-variant-numeric: tabular-nums; }

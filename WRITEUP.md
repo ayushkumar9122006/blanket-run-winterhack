@@ -21,6 +21,8 @@
 | AWS SAM CLI, AWS CLI | Apache-2.0 | Deploying the stack (tools, not shipped) |
 | DynamoDB Local (Docker image, or the jar run with Java) | AWS terms (to be confirmed in Stage 8), local use only, not shipped | Concurrency tests and `scripts/local.py` |
 | Python standard library `http.server` | PSF | The local server in `scripts/local.py` (no web framework) |
+| Playwright for Python | Apache-2.0 | Records the demo video with `scripts/record_demo.py` (a recording tool, not shipped) |
+| ffmpeg | GPL-2.0 or later (the build used here is a GPL build) | Joins the recorded frames into the demo MP4 (a recording tool, not shipped) |
 | pip-audit | Apache-2.0 | Stage 7 check of the Python dependencies (a tool, not shipped) |
 | gitleaks | MIT | Stage 7 secret scan of the whole git history (a tool, not shipped) |
 | cfn-lint | MIT-0 | Stage 7 check of `template.yaml` (a tool, not shipped) |
@@ -29,7 +31,7 @@ All shelters, collection points and volunteers are simulated. There are no real 
 
 ## Snowy night design
 
-The look follows a design reference the team made (a snowy night town). Its colours, fonts, town, snow and animations were adapted into the app with Claude Code. The snow is a winter theme, not real Patna weather. The town draws the server's real numbers: one window is one blanket, up to 40 windows; above that, each window stands for about N blankets and the page says so.
+The look follows a design reference (a snowy night town) that was made with Claude, directed by the team. Its colours, fonts, town, snow and animations were adapted into the app with Claude Code. The snow is a winter theme, not real Patna weather. The town draws the server's real numbers: one window is one blanket, up to 40 windows; above that, each window stands for about N blankets and the page says so.
 
 ## Hindi text
 

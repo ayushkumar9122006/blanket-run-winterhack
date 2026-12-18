@@ -17,12 +17,21 @@ export function Cap({ className = "cap" }: { className?: string }) {
 
 function FarTown() {
   return (
-    <svg className="far" viewBox="0 0 390 150" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <svg className="far" viewBox="0 0 2340 150" aria-hidden="true" focusable="false">
+      {[0, 1, 2, 3, 4, 5].map((n) => <FarBlock key={n} x={n * 390} />)}
+    </svg>
+  );
+}
+
+/** One 390-wide block of the far town. Wide screens repeat it sideways instead of stretching it. */
+function FarBlock({ x }: { x: number }) {
+  return (
+    <g transform={`translate(${x} 0)`}>
       <path fill="#5487c8" d="M0 150V92h34V74h40v22h26v54ZM196 150V88h30V70h44v26h36V80h42v18h42v52Z" />
       <path fill="#6f9fd8" d="M84 150C86 92 104 48 138 44c34 4 52 48 54 106Z" />
       <path fill="none" stroke="#f5f9ff" strokeWidth="4" d="M88 128c34 12 72 4 98-16M98 90c26 10 54 4 76-10" />
       <path fill="#f5f9ff" d="M108 72c6-16 18-27 30-28 12 1 24 12 30 28-8 4-12-3-20 0s-12 5-20 1-13 3-20-1ZM34 74h40v6H34ZM226 70h44v6h-44ZM306 80h42v6h-42Z" />
-    </svg>
+    </g>
   );
 }
 
@@ -89,6 +98,16 @@ export function Scene({ houses, sky = {}, ride, tall = false, claimed = false, u
   const canvas = useRef<HTMLCanvasElement>(null);
   const snow = useRef<Snow | null>(null);
   const places = useRef<DOMRect[]>([]);
+  const seenLit = useRef<Set<string> | null>(null);
+
+  // A real change (a window newly lit, or the run-complete count) brings the scene into view so its animation is
+  // seen. A refresh that changed nothing never scrolls, and neither does anything while someone is typing.
+  useEffect(() => {
+    const before = seenLit.current;
+    seenLit.current = new Set(lit);
+    const fresh = before ? [...lit].some((k) => !before.has(k)) : !!sky.countUp;
+    if (fresh) bringIntoView(root.current);
+  });
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -105,6 +124,7 @@ export function Scene({ houses, sky = {}, ride, tall = false, claimed = false, u
     const before = shownHouses.current;
     const split = !!before && houseKeys.split("|").some((k) => k && !before.split("|").includes(k));
     shownHouses.current = houseKeys;
+    if (split) bringIntoView(root.current);
     if (split && !calm()) {
       if (snow.current) snow.current.wind = 11;
       windows.forEach((w, i) => {
@@ -171,6 +191,14 @@ export function Scene({ houses, sky = {}, ride, tall = false, claimed = false, u
       {children}
     </>
   );
+}
+
+function bringIntoView(scene: HTMLElement | null) {
+  if (!scene) return;
+  const typing = document.activeElement?.matches("input, textarea, select, [contenteditable]");
+  const box = scene.getBoundingClientRect();
+  if (typing || (box.top >= 0 && box.bottom <= window.innerHeight)) return;
+  scene.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" });
 }
 
 /** Pressing a main button shakes its snow off. The click is handled first and at once: the snow is only a picture
