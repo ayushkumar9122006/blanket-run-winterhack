@@ -29,3 +29,6 @@ samconfig.toml
 Thumbs.db
 dist-local/
 .local/
+
+# Demo video (made by scripts/record_demo.py, never committed)
+*.mp4
