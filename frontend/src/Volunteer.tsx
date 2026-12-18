@@ -8,7 +8,7 @@ import {
   type FinishedRun, type RunSummary,
 } from "./route";
 import { runBands, type Band, type BandWords } from "./strip";
-import { Confirm, Field, Placeholder, Problem, SignOut, Strip, problemText, useAction, useNow } from "./ui";
+import { Confirm, DeleteAccount, Field, Placeholder, Problem, SignOut, Strip, problemText, useAction, useNow } from "./ui";
 import { itemName as itemWord, sizeName, stopStatus, t, timeLeftWords, urgencyName } from "./text";
 
 const itemName = (item: string, size: string) => `${itemWord(item)}, ${sizeName(size)}`;
@@ -296,6 +296,7 @@ export default function Volunteer({ profile, onApply, onSignedOut }: { profile: 
       )}
       {!org && !active && <button className="link" onClick={onApply}>{t("auth.weAreOrg")}</button>}
       <SignOut onSignedOut={onSignedOut} />
+      {runs && !active && <DeleteAccount onDeleted={onSignedOut} />}
     </main>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { changeRequest, createRequest, getRequests, type Request } from "./api";
-import { Choice, Field, ITEM_SIZES, Placeholder, Problem, SignOut, Strip, problemText, urgencyOptions, useAction } from "./ui";
+import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, SignOut, Strip, problemText, urgencyOptions, useAction } from "./ui";
 import type { Band } from "./strip";
 import { itemName, itemTitle, requestStatus, sizeName, t, urgencyName } from "./text";
 
@@ -84,6 +84,7 @@ export default function Shelter({ name, onSignedOut }: { name: string; onSignedO
       {requests && requests.length === 0 && !adding && <p>{t("shel.none")}</p>}
       <ul className="cards">{requests?.map((r) => <RequestCard key={r.request_id} request={r} onChanged={refresh} />)}</ul>
       <SignOut onSignedOut={onSignedOut} />
+      <AskAdminToDelete />
     </main>
   );
 }

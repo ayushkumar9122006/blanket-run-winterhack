@@ -136,6 +136,13 @@ class Tx:
             op["ConditionExpression"] = condition
         self.items.append({"Update": op})
 
+    def delete(self, table, key, condition, names, values=None):
+        op = {"TableName": self.db.name(table), "Key": key, "ConditionExpression": condition,
+              "ExpressionAttributeNames": names}
+        if values:
+            op["ExpressionAttributeValues"] = to_db(values)
+        self.items.append({"Delete": op})
+
     def versioned(self, table, key, old, changes, remove=()):
         """Set new values only if nobody changed the item since we read it."""
         names = {"#version": "version"}

@@ -57,6 +57,18 @@ TOKEN_PREFIX = "local:"
 MAX_BODY = 1_000_000
 SWEEP_EVERY = 60  # seconds
 MIN_NODE = (20, 19)
+HEADERS_FILE = ROOT / "customHttp.yml"  # the Amplify security headers; local mode sends the same ones
+LOCAL_SKIPS = ("strict-transport-security",)  # HSTS only makes sense on https, and local mode is plain http
+
+
+def security_headers(path=HEADERS_FILE):
+    """The headers of customHttp.yml, read with a small pattern so local mode needs no YAML library."""
+    text = Path(path).read_text()
+    found = re.findall(r"- key: '([^']+)'\s*\n\s*value: (?:\"([^\"]*)\"|'([^']*)')", text)
+    headers = {key: double or single for key, double, single in found}
+    if "Content-Security-Policy" not in headers:
+        raise SystemExit("customHttp.yml has no Content-Security-Policy. Restore it before starting.")
+    return {key: value for key, value in headers.items() if key.lower() not in LOCAL_SKIPS}
 
 # Things that mean "this is AWS". The local server refuses to start there.
 AWS_MARKERS = ("AWS_LAMBDA_FUNCTION_NAME", "AWS_EXECUTION_ENV", "CODEBUILD_BUILD_ID", "AWS_AMPLIFY_APP_ID")
@@ -340,6 +352,7 @@ def user_of(authorization):
 def make_server(host, port, site_dir=SITE_DIR):
     import seed
     table = compile_routes(load_routes())
+    headers_for_all = security_headers()
     modules = {}
 
     def lambda_handler(name):
@@ -355,9 +368,12 @@ def make_server(host, port, site_dir=SITE_DIR):
 
         def send(self, status, body, content_type="application/json", extra=None):
             self.send_response(status)
-            self.send_header("Content-Type", content_type)
+            if content_type:
+                self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            for name, value in headers_for_all.items():
+                self.send_header(name, value)
             for name, value in (extra or {}).items():
                 self.send_header(name, value)
             self.end_headers()
@@ -405,6 +421,8 @@ def make_server(host, port, site_dir=SITE_DIR):
             route_key, params, module = found
             event = build_event(route_key, params, self.command, path, dict(parse_qsl(url.query)), headers, body, user_id)
             reply = lambda_handler(module)(event, None)
+            if reply["statusCode"] == 204:  # no body, so no Content-Type either
+                return self.send(204, b"", None)
             self.send(reply["statusCode"], reply["body"].encode(), reply.get("headers", {}).get("Content-Type", "application/json"))
 
         do_GET = do_POST = do_PATCH = do_PUT = do_DELETE = handle_any

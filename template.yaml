@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Blanket Run, Stage 5 (sign-in, organisations, stock, loads, requests, admin approvals, volunteer run, mid-route changes). Prototype with simulated data.
+Description: Blanket Run (sign-in, organisations, stock, loads, requests, admin, volunteer run, mid-route changes, account deletion, one error alarm). Prototype with simulated data.
 
 Parameters:
   SiteUrl:
@@ -227,7 +227,7 @@ Resources:
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !Sub "${MeLogGroup.Arn}:*"
               - Effect: Allow
-                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
                 Resource: !GetAtt ProfilesTable.Arn
               - Effect: Allow
                 Action: [dynamodb:GetItem]
@@ -235,6 +235,14 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:Query]
                 Resource: !GetAtt NoticesTable.Arn
+              # DELETE /me: one audit entry (ref only), and a repeated Idempotency-Key is found with GetItem.
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: !GetAtt AuditLogTable.Arn
+              # DELETE /me removes the person's own sign-in from this user pool, and nothing else.
+              - Effect: Allow
+                Action: [cognito-idp:AdminDeleteUser]
+                Resource: !GetAtt UserPool.Arn
 
   MeFunction:
     Type: AWS::Serverless::Function
@@ -243,6 +251,10 @@ Resources:
       FunctionName: !Sub "${AWS::StackName}-me"
       Handler: handlers.me.handler
       Role: !GetAtt MeRole.Arn
+      Environment:
+        Variables:
+          TABLE_PREFIX: !Sub "${AWS::StackName}-"
+          USER_POOL_ID: !Ref UserPool
       Events:
         GetMe:
           Type: HttpApi
@@ -256,6 +268,12 @@ Resources:
             ApiId: !Ref Api
             Path: /me
             Method: PATCH
+        DeleteMe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /me
+            Method: DELETE
         GetNotices:
           Type: HttpApi
           Properties:
@@ -827,6 +845,47 @@ Resources:
           Type: ScheduleV2
           Properties:
             ScheduleExpression: rate(5 minutes)
+
+  # ---------- One error alarm ----------
+  # The API handlers catch every exception and answer 500 themselves, so Lambda's Errors metric never counts
+  # them. API Gateway does: its 5xx metric counts those 500s (and crashes or timeouts). The sweeper is not behind
+  # the API, so its own Lambda Errors are added. FILL(..., 0) keeps the sum defined when one side has no data.
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-errors"
+      AlarmDescription: Blanket Run answered with a server error (HTTP API 5xx) or the sweeper failed, in the last 5 minutes.
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      EvaluationPeriods: 1
+      TreatMissingData: notBreaching
+      Metrics:
+        - Id: api5xx
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/ApiGateway
+              MetricName: 5xx
+              Dimensions:
+                - Name: ApiId
+                  Value: !Ref Api
+            Period: 300
+            Stat: Sum
+        - Id: sweeper
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref SweeperFunction
+            Period: 300
+            Stat: Sum
+        - Id: errors
+          Label: Server errors and sweeper failures
+          Expression: FILL(api5xx, 0) + FILL(sweeper, 0)
+          ReturnData: true
 
 Outputs:
   ApiUrl:

@@ -11,7 +11,7 @@
 | pytest | MIT | Backend tests only |
 | PyYAML | MIT | Backend tests only (reads `template.yaml` to check IAM roles) |
 | Node.js built-in test runner (`node:test`) | MIT (part of Node.js) | Frontend test for the Idempotency-Key rule, no extra package |
-| Playwright | Apache-2.0 | Phone-size screenshots of mock screens (not in the repo) |
+| Playwright | Apache-2.0 | Phone-size screenshots of mock screens, and the Stage 7 browser run with the CSP on (not in the repo) |
 | React, React DOM | MIT | Frontend |
 | Vite, @vitejs/plugin-react | MIT | Frontend build |
 | TypeScript | Apache-2.0 | Frontend |
@@ -20,6 +20,9 @@
 | AWS SAM CLI, AWS CLI | Apache-2.0 | Deploying the stack (tools, not shipped) |
 | DynamoDB Local (Docker image, or the jar run with Java) | AWS terms (to be confirmed in Stage 8), local use only, not shipped | Concurrency tests and `scripts/local.py` |
 | Python standard library `http.server` | PSF | The local server in `scripts/local.py` (no web framework) |
+| pip-audit | Apache-2.0 | Stage 7 check of the Python dependencies (a tool, not shipped) |
+| gitleaks | MIT | Stage 7 secret scan of the whole git history (a tool, not shipped) |
+| cfn-lint | MIT-0 | Stage 7 check of `template.yaml` (a tool, not shipped) |
 
 All shelters, collection points and volunteers are simulated. There are no real users or deliveries.
 

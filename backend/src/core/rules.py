@@ -144,6 +144,51 @@ def get_or_create_profile(db, user_id):
     return profile
 
 
+def existing_profile(db, user_id):
+    """The caller's profile, never created here: only GET /me makes a profile, so a deleted account stays deleted."""
+    profile = get(db, "Profiles", user_id=user_id)
+    if profile is None:
+        raise RuleError("FORBIDDEN", "This account does not exist. Sign in again.")
+    if profile["status"] == "SUSPENDED":
+        raise RuleError("SUSPENDED", "Your account is suspended. Contact the admin.")
+    return profile
+
+
+def delete_account(db, user_id, key, now=None):
+    """DELETE /me. Only an active volunteer with no load may delete their own account. Their profile goes, and with
+    it the only link between the random ref and the Cognito id, so the history (refs only) no longer points to a
+    person. Returns True if a profile was deleted, False if it was already gone (the caller still removes the
+    Cognito user, so a failed first try can be repeated)."""
+    now = now or utcnow()
+    if not key:
+        raise RuleError("NO_IDEMPOTENCY_KEY", "Send an Idempotency-Key header with every change.")
+    profile = get(db, "Profiles", user_id=user_id)
+    if profile is None:
+        return False
+    actor = Actor(user_id, profile["ref"], profile["role"], profile.get("org_id"))
+    log_id = idempotent_id(actor, key)
+
+    def build(log_id):
+        current = get(db, "Profiles", user_id=user_id)
+        if current is None:
+            return None
+        if current["status"] == "SUSPENDED":
+            raise RuleError("SUSPENDED", "Your account is suspended. Contact the admin.")
+        if current["role"] != "volunteer":
+            raise RuleError("FORBIDDEN", "Ask the admin to delete your account.")
+        if current.get("active_load_id"):
+            raise RuleError("ITEMS_IN_TRANSIT", "You still have a load. Deliver it, return it or release it first.")
+        tx = Tx(db)
+        # The condition repeats the checks, so a claim made after our read makes this fail and be read again.
+        tx.delete("Profiles", {"user_id": user_id}, "#r = :vol AND #st = :active AND attribute_not_exists(#a)",
+                  {"#r": "role", "#st": "status", "#a": "active_load_id"}, {":vol": "volunteer", ":active": "ACTIVE"})
+        add_audit(tx, log_id, actor, "ACCOUNT_DELETED", "user", current["ref"], {"role": "volunteer"}, {}, now)
+        return tx
+
+    run(db, log_id, build, lambda: None)
+    return True
+
+
 LANGUAGES = ("en", "hi")
 
 
@@ -151,7 +196,7 @@ def set_language(db, user_id, language):
     """PATCH /me: the person's own screen language. Nothing else on the profile can be changed here."""
     if not is_one_of(language, LANGUAGES):
         raise RuleError("INVALID", "Language must be en or hi.")
-    profile = get_or_create_profile(db, user_id)
+    profile = existing_profile(db, user_id)
     db.table("Profiles").update_item(
         Key={"user_id": user_id}, UpdateExpression="SET #l = :l", ConditionExpression="attribute_exists(user_id)",
         ExpressionAttributeNames={"#l": "language"}, ExpressionAttributeValues={":l": language})

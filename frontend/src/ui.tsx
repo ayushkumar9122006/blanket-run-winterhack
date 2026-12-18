@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { rememberBands, type Band, type BandMemory } from "./strip";
-import { ApiError } from "./api";
+import { ApiError, deleteMe } from "./api";
 import { announce, errorText, setEnglishOnly, t, urgencyName } from "./text";
 
 export const ITEM_SIZES: Record<string, string[]> = { blanket: ["single", "double"], jacket: ["child", "S", "M", "L", "XL"] };
@@ -9,6 +9,7 @@ export const urgencyOptions = (): [string, string][] => URGENCIES.map((u): [stri
 export const AREAS = ["Gandhi Maidan", "Kankarbagh", "Rajendra Nagar", "Boring Road", "Danapur"];
 
 export function problemText(error: unknown): string {
+  if (error instanceof ApiError && error.code === "STOPPED") return ""; // the account is being deleted: say nothing
   return error instanceof ApiError ? errorText(error.code, error.message) : t("error.NETWORK");
 }
 
@@ -132,4 +133,21 @@ export function Confirm(props: { label: string; question: string; yes: string; k
       <button className="link" onClick={() => setAsking(false)}>{props.keep}</button>
     </div>
   );
+}
+
+/** Volunteers delete their own account here, after a plain "are you sure?". On success the page signs out at once,
+ *  which also ends every 5-second refresh. Shelters and keepers are told to ask the admin. */
+export function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
+  const action = useAction();
+  return (
+    <section className="account" aria-label={t("acct.delete")}>
+      <Confirm label={t("acct.delete")} question={t("acct.deleteQuestion")} yes={t("acct.deleteYes")} keep={t("acct.keep")}
+        busy={action.busy} onYes={() => action.run(deleteMe, onDeleted)} />
+      <Problem text={action.problem} />
+    </section>
+  );
+}
+
+export function AskAdminToDelete() {
+  return <p className="hint">{t("acct.askAdmin")}</p>;
 }

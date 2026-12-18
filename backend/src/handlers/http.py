@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import traceback
 
 from core.db import Db
 from core.errors import RuleError
@@ -52,7 +53,18 @@ def path_id(event, name="id"):
 
 
 def reply(status, body):
+    if status == 204:
+        return {"statusCode": 204, "headers": {}, "body": ""}
     return {"statusCode": status, "headers": {"Content-Type": "application/json"}, "body": json.dumps(body)}
+
+
+def where(error):
+    """The error's type and the innermost file, line and function. Never the message: it can hold data."""
+    frames = traceback.extract_tb(error.__traceback__)
+    if not frames:
+        return type(error).__name__
+    last = frames[-1]
+    return "%s at %s:%d in %s" % (type(error).__name__, os.path.basename(last.filename), last.lineno, last.name)
 
 
 def serve(event, work, success=200):
@@ -62,7 +74,7 @@ def serve(event, work, success=200):
     except RuleError as error:
         log.info("rule error %s", error.code)
         return reply(error.status, error.body())
-    except Exception:
-        log.exception("unexpected error")
+    except Exception as error:
+        log.error("unexpected error %s", where(error))
         return reply(500, {"error": {"code": "SERVER_ERROR", "message": "Something went wrong. Try again.",
                                      "current": {}}})

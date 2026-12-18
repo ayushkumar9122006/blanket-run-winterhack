@@ -12,4 +12,4 @@ def call(handler, user_id, route, body=None, path=None, query=None, key=True):
     if body is not None:
         event["body"] = body if isinstance(body, str) else json.dumps(body)
     reply = handler(event, None)
-    return reply["statusCode"], json.loads(reply["body"])
+    return reply["statusCode"], json.loads(reply["body"]) if reply["body"] else None

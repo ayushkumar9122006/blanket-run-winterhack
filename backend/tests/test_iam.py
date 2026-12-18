@@ -48,6 +48,9 @@ def granted(template, function):
         resources = statement["Resource"] if isinstance(statement["Resource"], list) else [statement["Resource"]]
         for resource in resources:
             text = resource.get("GetAtt") or resource.get("Sub")
+            if text == "UserPool.Arn":
+                found.update(("UserPool", None, action) for action in statement["Action"])
+                continue
             table = re.match(r"\$?\{?(\w+?)Table\.Arn", text)
             if not table:  # the function's own log group
                 continue
@@ -93,10 +96,30 @@ class Recorder:
             self.on = False
 
 
+class FakeCognito:
+    """Stands in for the Cognito client (there is no Cognito Local) and records each call as an IAM action."""
+
+    class exceptions:
+        class UserNotFoundException(Exception):
+            pass
+
+    def __init__(self, recorder):
+        self.recorder = recorder
+        self.deleted = []
+
+    def admin_delete_user(self, UserPoolId, Username):
+        if self.recorder.on:
+            self.recorder.seen.add(("UserPool", None, "cognito-idp:AdminDeleteUser"))
+        self.deleted.append((UserPoolId, Username))
+
+
 @pytest.fixture
 def rec(db, monkeypatch):
     monkeypatch.setattr(http, "_db", db)
-    return Recorder(db)
+    recorder = Recorder(db)
+    monkeypatch.setenv("USER_POOL_ID", "ap-south-1_test")
+    monkeypatch.setattr(me, "_cognito", FakeCognito(recorder))
+    return recorder
 
 
 def shelter_request(shelter, needed, urgency="tonight"):
@@ -114,6 +137,10 @@ def run_scenario(name, world, rec):
             assert call(me.handler, shelter.user_id, "GET /me")[0] == 200
             assert call(me.handler, "brand-new-user", "GET /me")[0] == 200
             assert call(me.handler, shelter.user_id, "GET /notices", key=False)[0] == 200
+            leaving = world.volunteer()
+            assert call(me.handler, leaving.user_id, "DELETE /me")[0] == 204
+            assert call(me.handler, leaving.user_id, "DELETE /me")[0] == 204  # already gone: Cognito is tried again
+        assert me._cognito.deleted == [("ap-south-1_test", leaving.user_id)] * 2
     elif name == "Orgs":
         world.admin()
         applicant = call(me.handler, "applicant", "GET /me")
@@ -343,3 +370,10 @@ def test_each_function_has_its_own_role_and_the_routes_match_the_code(template):
         if in_code is not None:
             assert routes == set(in_code) or routes == set(in_code) - {"POST /loads"}, (name, routes)
     assert len(roles) == len(FUNCTIONS)
+
+
+def test_only_the_me_function_may_touch_cognito_and_only_to_delete_a_user(template):
+    for name in FUNCTIONS:
+        cognito = {action for table, _, action in granted(template, name) if table == "UserPool"}
+        assert cognito == ({"cognito-idp:AdminDeleteUser"} if name == "Me" else set()), (name, cognito)
+    assert template["MeFunction"]["Properties"]["Environment"]["Variables"]["USER_POOL_ID"] == {"Ref": "UserPool"}

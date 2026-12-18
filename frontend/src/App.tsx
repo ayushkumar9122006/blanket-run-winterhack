@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, getMe, setLanguage, type Profile } from "./api";
+import { ApiError, allowCalls, getMe, setLanguage, type Profile } from "./api";
 import { accessToken, configured, confirm, friendly, resendCode, signIn, signOut, signUp } from "./auth";
 import { mockMode } from "./mock";
 import Admin from "./Admin";
@@ -105,7 +105,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
       setProblem(problemText(error));
     }
   }, [leave]);
-  useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
+  useEffect(() => { allowCalls(); refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
 
   if (!profile) return <main><Problem text={problem} />{!problem && <Placeholder />}{problem && <button className="link" onClick={leave}>{t("auth.signout")}</button>}</main>;
   if (applying && profile.role === "volunteer" && !profile.org) {

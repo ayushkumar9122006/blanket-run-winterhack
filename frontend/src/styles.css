@@ -232,3 +232,7 @@ section.cards { margin-bottom: 12px; }
 @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes count-up { from { --n: 0; } }
 @keyframes breathe { to { opacity: 0.55; } }
+
+/* Deleting your own account: kept apart at the bottom, after sign out, so nobody taps it by mistake. */
+.account { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
+.hint { font-size: 0.9rem; color: var(--muted); margin-top: 16px; }

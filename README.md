@@ -14,6 +14,7 @@ Built for Winter Hacks 2026 (WeMakeDevs x AWS Builder Center).
 - `docs/API.md`: the API contract.
 - `CLAUDE.md`: working rules for Claude Code.
 - `docs/DEPLOY.md`: AWS deploy steps for a beginner, Mac Terminal first, CloudShell as the alternative.
+- `docs/SECURITY.md`: the security checks, their real results, and what was not tested.
 
 ## Layout
 | Folder | What goes there |
@@ -70,7 +71,7 @@ licences are listed in `WRITEUP.md`.
 - [~] Stage 6. Admin and polish: `GET /dashboard`, `GET /audit`, `POST /loads/{id}/reassign` (admin only, 403 for everyone else, tested), `PATCH /me` for the screen language, the admin screen (totals, load ledger, loads needing help with a reassign form, approvals, history), `seed.py --reset`, spacing and logo polish, Hindi and English on sign-in, volunteer and shelter screens (all text in `frontend/src/text.ts`). Built and tested locally on DynamoDB Local and with mock screens at 360 px (`docs/screens/stage6-*.png`); not yet deployed. Run `sam deploy` first (new routes and roles), then `seed.py --reset` (a team member runs `docs/DEPLOY.md`, then ticks this)
 - [x] Local mode (extra, no stage number). `python3 scripts/local.py` runs the real handlers, DynamoDB Local, the demo and the website on a Mac with no AWS; demo-user sign-in only in the local build; two phones on the same Wi-Fi; `--reset`; the full story is tested over HTTP. See `docs/LOCAL.md`. Also fixed: Hindi links run together, the name "Blanket Run" in both languages, reset removes non-demo organisations and lets volunteers apply again
 - [x] Redesign (extra, no stage number). A warm night look: night blue, marigold as the one accent, Mukta self-hosted for English and Hindi. The load ledger is now a woven blanket strip (one band per stop on My run, each with its own colour, pattern and number). A sign-in welcome (also on the local demo-user page), load cards, a route line on My run, a "Run complete" card, two columns for admin on a laptop, and short CSS-only animations that are off with reduced motion and never replay on the 5-second refresh. `scripts/local.py` now moves to the next free port if 8080 is busy. No rule or API changed. Checked in Chromium at 360 px, 390 px and 1280 px in English and Hindi, and with the full story on `scripts/local.py`. Stage 7 note: the font is served from our own site, so `font-src 'self'` in the CSP is enough
-- [ ] Stage 7. Security pass
+- [~] Stage 7. Security pass: `DELETE /me` (volunteers only, 409 while holding a load, deletes the profile and the Cognito user, history keeps only the random ref) with a "Delete my account" button that asks first; only `GET /me` creates a profile; `customHttp.yml` (strict CSP, HSTS, nosniff, no framing, referrer policy), also sent by `scripts/local.py` without HSTS; one CloudWatch alarm (HTTP API 5xx plus sweeper errors); error logs name the type and place, never the message. Every row of PLAN.md section 7 passes over HTTP; the race, the 200 random actions and the full browser story (with the CSP on) each passed three times; npm audit, pip-audit and a gitleaks scan of the whole history found nothing. Real results and what was not tested: `docs/SECURITY.md`. Not yet deployed: run `sam deploy` again, then check the headers (`docs/DEPLOY.md`), then tick this
 - [ ] Stage 8. Submit
 
 ## Licence

@@ -157,6 +157,7 @@ export async function mockCall(method: string, path: string, body?: any): Promis
   const id = path.split("/")[2];
   switch (key) {
     case "GET /me": return { ref: "u_me", status: "ACTIVE", display_name: "Demo", language: "en", ...profiles[mockMode!] };
+    case "DELETE /me": return {};
     case "PATCH /me": return { ref: "u_me", status: "ACTIVE", display_name: "Demo", language: body.language, ...profiles[mockMode!] };
     case "GET /dashboard": {
       const on = adminState.loads;

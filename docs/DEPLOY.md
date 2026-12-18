@@ -1,4 +1,28 @@
-# Deploying Blanket Run (Stage 2 to 5)
+# Deploying Blanket Run (Stage 2 to 7)
+
+> Stage 7 (security pass) adds three things. Nothing in Stage 7 has been run against AWS.
+> 1. **`DELETE /me`** on the me function. Its role can now also delete a profile (`DeleteItem` on Profiles),
+>    read and add AuditLog entries (`GetItem`, `PutItem`), and remove a user from **this** user pool only
+>    (`cognito-idp:AdminDeleteUser` on the pool's ARN). The function gets `USER_POOL_ID` from the template.
+> 2. **One CloudWatch alarm**, `blanket-run-errors`. It counts the HTTP API's 5xx answers plus the sweeper's
+>    Lambda errors, in 5-minute windows, and goes to ALARM at 1 or more. Why not Lambda Errors for every
+>    function: our handlers catch every exception and answer 500 themselves, so Lambda never counts those as
+>    errors. API Gateway does, in its `5xx` metric. The alarm has no email action, so no address goes into
+>    the repo. To see it: console, **CloudWatch**, **Alarms**, `blanket-run-errors`. "Insufficient data" or
+>    "OK" is normal while nothing fails. To get an email, a team member can add an action there by hand.
+> 3. **Security headers** for the website, from `customHttp.yml` in the repository root (the monorepo format:
+>    `applications`, `appRoot: frontend`, `customHeaders`). Amplify reads it on the next build after the merge.
+>    If headers were ever typed into the console (**Hosting**, **Custom headers**), delete them there, so this
+>    file is the only source.
+>
+> Commands: run section "Deploy" again with the same `sam deploy`. Then check the headers from any computer,
+> with your Amplify address:
+> ```bash
+> curl -s -D - -o /dev/null https://main.d1234abcd.amplifyapp.com/
+> ```
+> The answer must include `content-security-policy`, `strict-transport-security`, `x-content-type-options:
+> nosniff`, `x-frame-options: DENY` and `referrer-policy: no-referrer`. Then sign in on a phone, play the demo
+> story once, and open the browser console on a laptop: it must show no "Content Security Policy" errors.
 
 > Stage 5 adds routes and one function. `POST /stops/{id}/accept` and `/reject` go to the stops function.
 > `POST /loads/{id}/hold`, `/return` and `/confirm-return` go to the loads function, whose role can now also

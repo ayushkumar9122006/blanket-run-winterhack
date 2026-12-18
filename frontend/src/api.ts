@@ -55,7 +55,13 @@ const apiBase = import.meta.env.MODE === "localdev" ? "" : import.meta.env.VITE_
 
 const keys: KeyBook = new Map(); // see idempotency.ts: kept after a network failure or a 5xx, dropped after any other answer
 
-async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+// Set while an account is being deleted. From then on no call leaves this page (not even the 5-second refresh), so a
+// GET /me cannot make a new profile after the old one is gone. allowCalls() opens the page again after a new sign-in.
+let stopped = false;
+export const allowCalls = () => { stopped = false; };
+
+async function send<T>(method: string, path: string, body?: unknown, evenIfStopped = false): Promise<T> {
+  if (stopped && !evenIfStopped) throw new ApiError(0, "STOPPED", "");
   if (mockMode) return mockCall(method, path, body) as Promise<T>;
   const token = await accessToken();
   if (!token) throw new ApiError(401, "NO_TOKEN", "Please sign in again.");
@@ -74,6 +80,15 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const getMe = () => send<Profile>("GET", "/me");
 export const setLanguage = (language: "en" | "hi") => send<Profile>("PATCH", "/me", { language });
+export async function deleteMe(): Promise<void> {
+  stopped = true;
+  try {
+    await send<unknown>("DELETE", "/me", undefined, true);
+  } catch (error) {
+    stopped = false; // nothing was deleted (for example 409 ITEMS_IN_TRANSIT): the page carries on
+    throw error;
+  }
+}
 export const getDashboard = () => send<Dashboard>("GET", "/dashboard");
 export const getAudit = (limit = 50) => send<{ entries: AuditEntry[]; next: string | null }>("GET", `/audit?limit=${limit}`);
 export const reassignLoad = (loadId: string, requestId: string, qty: number) =>

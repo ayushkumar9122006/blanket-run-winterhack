@@ -1,5 +1,6 @@
 """PLAN.md section 8: behaviour tests. All run on DynamoDB Local."""
 
+import os
 import random
 from collections import Counter
 from datetime import timedelta
@@ -246,7 +247,11 @@ def test_9_sweeper_releases_old_claims_never_loads_in_transit(world):
     check_all(world)
 
 
-@pytest.mark.parametrize("seed", [1, 2, 3])
+# BLANKET_SEEDS="4,5,6" runs other random sequences (docs/SECURITY.md repeats this test with new seeds).
+SEEDS = [int(n) for n in os.environ.get("BLANKET_SEEDS", "1,2,3").split(",")]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
 def test_10_random_actions_keep_both_equations(world, seed):
     rnd = random.Random(seed)
     db = world.db

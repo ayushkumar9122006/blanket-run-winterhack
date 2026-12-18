@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { addStock, confirmReturn, getMyLoads, getStock, makeLoad, type KeeperLoad, type StockRow } from "./api";
-import { Choice, Field, ITEM_SIZES, Placeholder, Problem, SignOut, problemText, useAction } from "./ui";
+import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, SignOut, problemText, useAction } from "./ui";
 import { LoadLedger } from "./Volunteer";
 
 const LOAD_WORDS: Record<KeeperLoad["status"], string> = {
@@ -93,6 +93,7 @@ export default function Keeper({ name, onSignedOut }: { name: string; onSignedOu
         ))}
       </ul>
       <SignOut onSignedOut={onSignedOut} />
+      <AskAdminToDelete />
     </main>
   );
 }
