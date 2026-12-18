@@ -64,6 +64,7 @@ class Recorder:
         self.pages, self.cdp, self.saving = {}, {}, set()
         self.events = {"steps": [], "taps": []}
         self.step_now = None
+        self.names = {}  # a name above a phone that differs from PEOPLE, for example "New shelter"
 
     async def phone(self, key, sign_in=True):
         context = await self.browser.new_context(viewport=PHONE, device_scale_factor=2, has_touch=False)
@@ -99,7 +100,8 @@ class Recorder:
         await asyncio.sleep(0.5)
 
     async def start(self, caption, zoom=None):
-        self.step_now = {"caption": caption, "slots": self.slots, "zoom": zoom, "start": time.time()}
+        self.step_now = {"caption": caption, "slots": self.slots, "zoom": zoom, "start": time.time(),
+                         "names": [self.names.get(key, PEOPLE[key][1]) for key in self.slots]}
         await asyncio.sleep(LEAD)
 
     async def end(self, hold=HOLD):
@@ -246,6 +248,7 @@ async def record(work: Path, test: bool):
 
         # A new shelter applies. It cannot ask for blankets until an admin approves it.
         await other.reload()
+        r.names[other_key] = "New shelter"  # this volunteer now applies as a new shelter
         await r.show("admin", other_key)
         await admin.evaluate("window.scrollTo(0, 0)")
         await r.start("A new shelter applies. It waits for approval")
@@ -264,7 +267,7 @@ async def record(work: Path, test: bool):
         await other.wait_for_timeout(2400)
         await r.end()
 
-        await r.start("Every screen also works in Hindi")
+        await r.start("Volunteer and shelter screens also work in Hindi")
         await r.tap(other_key, other.get_by_role("button", name="Show this page in Hindi"))
         await other.wait_for_timeout(2500)
         await r.end(HOLD + 1.0)
@@ -387,7 +390,7 @@ def plan_frames(events, frames):
                 z_in = 1.0 if zoom_prev == zoom_slot else ease(local / 0.9)
                 z_out = 1.0 if next_zoom == zoom_slot else ease((length - local) / 0.9)
                 z, slot = min(z_in, z_out), zoom_slot
-            names = [PEOPLE[key][1] for key in step["slots"]]
+            names = step["names"]
             phones = layout(slot, z, names, n)
             for i, key in enumerate(step["slots"]):
                 stamps = frames[key]
