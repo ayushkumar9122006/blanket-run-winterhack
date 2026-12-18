@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { getAudit, getDashboard, getOrgs, reassignLoad, setOrgStatus, setUserStatus, type AuditEntry, type Dashboard, type LedgerLoad, type Org } from "./api";
 import { Choice, Field, Placeholder, Problem, SignOut, problemText, useAction } from "./ui";
 import { LoadLedger } from "./Volunteer";
+import { loadHouse } from "./town";
+import { Go, Scene } from "./Scene";
 
 const TYPE_WORDS = { shelter: "Shelter", collection_point: "Collection point" };
 const STATUS_WORDS = { PENDING: "Waiting for approval", APPROVED: "Approved", REJECTED: "Rejected", SUSPENDED: "Suspended" };
@@ -20,7 +22,7 @@ function OrgCard({ org, onChanged }: { org: Org; onChanged: () => void }) {
         <>
           <Field label="How did you check?" value={how} onChange={setHow} required={false} hint="For example: called the shelter." />
           <div className="row">
-            <button className="primary" disabled={busy} onClick={() => change("APPROVED")}>Approve</button>
+            <Go disabled={busy} onClick={() => change("APPROVED")}>Approve</Go>
             <button disabled={busy} onClick={() => change("REJECTED")}>Reject</button>
           </div>
         </>
@@ -33,7 +35,7 @@ function OrgCard({ org, onChanged }: { org: Org; onChanged: () => void }) {
       )}
       {org.status === "SUSPENDED" && (
         <div className="row">
-          <button className="primary" disabled={busy} onClick={() => change("APPROVED")}>Reactivate organisation</button>
+          <Go disabled={busy} onClick={() => change("APPROVED")}>Reactivate organisation</Go>
           <button disabled={busy} onClick={() => run(() => setUserStatus(org.applicant_ref, "ACTIVE"), onChanged)}>Reactivate the person</button>
         </div>
       )}
@@ -67,7 +69,7 @@ function ReassignForm({ load, requests, onDone }: { load: LedgerLoad; requests: 
         options={choices.map((r): [string, string] => [r.request_id, `${r.shelter}: ${r.open} open`])} />
       <Field label="How many?" type="number" value={qty} onChange={setQty} hint={`Up to ${load.unassigned}. The volunteer has 15 minutes to accept.`} />
       <Problem text={problem} />
-      <button className="primary" disabled={busy}>{busy ? "Please wait…" : "Send the offer"}</button>
+      <Go disabled={busy}>{busy ? "Please wait…" : "Send the offer"}</Go>
     </form>
   );
 }
@@ -103,8 +105,14 @@ export default function Admin({ onSignedOut }: { onSignedOut: () => void }) {
   const waiting = orgs?.filter((o) => o.status === "PENDING") ?? [];
   const others = orgs?.filter((o) => o.status !== "PENDING") ?? [];
 
+  // The one scene: everything delivered so far in the sky, and the first load on the road as a house. Lists stay plain.
+  const road = board?.loads_on_the_road[0];
   return (
     <main className="wide">
+      {board && (
+        <Scene label="Admin" houses={road ? [loadHouse(road.load_id, loadName(road), road)] : []} unit={road ? `${road.item}s` : undefined}
+          sky={{ big: board.totals.delivered, words: "delivered" }} />
+      )}
       <h1>Admin</h1>
       <Problem text={problem} />
       {!board && !problem && <Placeholder cards={1} />}

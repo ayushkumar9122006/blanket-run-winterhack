@@ -16,7 +16,8 @@
 | Vite, @vitejs/plugin-react | MIT | Frontend build |
 | TypeScript | Apache-2.0 | Frontend |
 | amazon-cognito-identity-js (6.x) | Apache-2.0 | Sign-in from the browser |
-| @fontsource/mukta (Mukta by Ek Type) | SIL Open Font License 1.1 | The font, for English and Hindi. Self-hosted: two weights, Latin and Devanagari, served from our own site |
+| @fontsource/baloo-2 (Baloo 2 by Ek Type) | SIL Open Font License 1.1 | All text, English and Hindi. Self-hosted: two weights, Latin and Devanagari, served from our own site |
+| @fontsource/modak (Modak by Ek Type) | SIL Open Font License 1.1 | Only the big number in the sky. Self-hosted, Latin digits 0-9 only (the number uses 0-9 in Hindi too) |
 | AWS SAM CLI, AWS CLI | Apache-2.0 | Deploying the stack (tools, not shipped) |
 | DynamoDB Local (Docker image, or the jar run with Java) | AWS terms (to be confirmed in Stage 8), local use only, not shipped | Concurrency tests and `scripts/local.py` |
 | Python standard library `http.server` | PSF | The local server in `scripts/local.py` (no web framework) |
@@ -25,6 +26,10 @@
 | cfn-lint | MIT-0 | Stage 7 check of `template.yaml` (a tool, not shipped) |
 
 All shelters, collection points and volunteers are simulated. There are no real users or deliveries.
+
+## Snowy night design
+
+The look follows a design reference the team made (a snowy night town). Its colours, fonts, town, snow and animations were adapted into the app with Claude Code. The snow is a winter theme, not real Patna weather. The town draws the server's real numbers: one window is one blanket, up to 40 windows; above that, each window stands for about N blankets and the page says so.
 
 ## Hindi text
 

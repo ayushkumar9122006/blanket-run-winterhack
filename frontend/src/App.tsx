@@ -8,6 +8,7 @@ import Keeper from "./Keeper";
 import Shelter from "./Shelter";
 import Volunteer, { forgetFinishedRun } from "./Volunteer";
 import { EnglishOnly, Field, Placeholder, Problem, Welcome, problemText } from "./ui";
+import { Go, Scene } from "./Scene";
 import { adoptLang, savedChoice, setLang, t, useLang } from "./text";
 
 type AuthScreen = "signin" | "signup" | "confirm";
@@ -52,7 +53,7 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
 
   return (
     <main>
-      {screen === "signin" && <Welcome />}
+      {screen === "signin" ? <Welcome /> : <Scene houses={[]} label={title} />}
       {screen === "signin" ? <h2>{title}</h2> : <h1>{title}</h1>}
       <form onSubmit={submit}>
         <Field label={t("auth.email")} type="email" value={email} onChange={setEmail} autoComplete="email" />
@@ -68,7 +69,7 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
           </>
         )}
         <Problem text={message} />
-        <button className="primary" disabled={busy}>{busy ? t("app.wait") : { signin: t("auth.signin"), signup: t("auth.createButton"), confirm: t("auth.confirmButton") }[screen]}</button>
+        <Go disabled={busy}>{busy ? t("app.wait") : { signin: t("auth.signin"), signup: t("auth.createButton"), confirm: t("auth.confirmButton") }[screen]}</Go>
       </form>
       {screen === "signin" && <button className="link" onClick={() => { setMessage(""); goTo("signup"); }}>{t("auth.newHere")}</button>}
       {screen !== "signin" && <button className="link" onClick={() => { setMessage(""); goTo("signin"); }}>{t("auth.haveAccount")}</button>}
@@ -122,9 +123,9 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
 function Logo() {
   return (
     <svg className="logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false">
-      <rect x="1" y="1" width="30" height="30" rx="8" fill="#fbf8f2" />
-      <path d="M5 11h22M5 16h22M5 21h22" stroke="#14233f" strokeWidth="3" strokeLinecap="round" />
-      <path d="M22 5v22" stroke="#f2a516" strokeWidth="3.5" strokeLinecap="round" />
+      <rect x="1" y="1" width="30" height="30" rx="8" fill="#f5f9ff" />
+      <path d="M5 11h22M5 16h22M5 21h22" stroke="#0d2152" strokeWidth="3" strokeLinecap="round" />
+      <path d="M22 5v22" stroke="#ffc243" strokeWidth="3.5" strokeLinecap="round" />
     </svg>
   );
 }

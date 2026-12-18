@@ -11,7 +11,8 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
-    "@fontsource/mukta": "^5.3.1",
+    "@fontsource/baloo-2": "^5.3.1",
+    "@fontsource/modak": "^5.3.1",
     "amazon-cognito-identity-js": "^6.3.22",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

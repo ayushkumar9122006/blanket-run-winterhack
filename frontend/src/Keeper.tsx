@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { addStock, confirmReturn, getMyLoads, getStock, makeLoad, type KeeperLoad, type StockRow } from "./api";
 import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, SignOut, problemText, useAction } from "./ui";
 import { LoadLedger } from "./Volunteer";
+import { loadHouse } from "./town";
+import { Go, Scene } from "./Scene";
 
 const LOAD_WORDS: Record<KeeperLoad["status"], string> = {
   AVAILABLE: "On the shelf", CLAIMED: "Claimed by a volunteer", IN_TRANSIT: "On the road", CLOSED: "Finished",
@@ -19,7 +21,7 @@ function ItemForm(props: { title: string; label: string; button: string; hint: s
       <Choice label="Size" value={size} onChange={setSize} options={ITEM_SIZES[item].map((s): [string, string] => [s, s])} />
       <Field label={props.label} type="number" value={qty} onChange={setQty} hint={props.hint} />
       <Problem text={problem} />
-      <button className="primary" disabled={busy}>{busy ? "Please wait…" : props.button}</button>
+      <Go disabled={busy}>{busy ? "Please wait…" : props.button}</Go>
     </form>
   );
 }
@@ -32,7 +34,7 @@ function ReturnCard({ load, onDone }: { load: KeeperLoad; onDone: () => void }) 
       <h3>{load.unassigned} {load.item}s, {load.size_label}, coming back</h3>
       <p>A volunteer could not find a shelter for these. Count them when they arrive, then confirm.</p>
       <Problem text={problem} />
-      <button className="primary" disabled={busy} onClick={() => run(() => confirmReturn(load.load_id), onDone)}>{busy ? "Please wait…" : `I received these ${load.unassigned}`}</button>
+      <Go disabled={busy} onClick={() => run(() => confirmReturn(load.load_id), onDone)}>{busy ? "Please wait…" : `I received these ${load.unassigned}`}</Go>
     </li>
   );
 }
@@ -53,13 +55,21 @@ export default function Keeper({ name, onSignedOut }: { name: string; onSignedOu
   const done = () => { setForm(""); refresh(); };
   const coming = loads.filter((l) => l.status === "IN_TRANSIT" && l.return_requested && l.unassigned > 0);
 
+  // The one scene: how much is on the shelf, and the load that is out on the road now (if any). Lists stay plain.
+  const shelf = stock?.reduce((sum, row) => sum + row.qty, 0) ?? null;
+  const out = loads.find((l) => l.status === "IN_TRANSIT" || l.status === "CLAIMED");
   return (
     <main>
+      {stock && (
+        <Scene label={`${name}: stock`} houses={out ? [loadHouse(out.load_id, `${out.size} ${out.item}s`, out)] : []}
+          claimed={out?.status === "CLAIMED"} unit={out ? `${out.item}s` : undefined}
+          sky={{ big: shelf, words: "on the shelf" }} />
+      )}
       <h1>{name}: stock</h1>
       <Problem text={problem} />
       {form === "" && (
         <>
-          <button className="primary" onClick={() => setForm("stock")}>Record donated items</button>
+          <Go onClick={() => setForm("stock")}>Record donated items</Go>
           <button onClick={() => setForm("load")}>Make a load</button>
         </>
       )}

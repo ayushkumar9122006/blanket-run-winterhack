@@ -1,192 +1,222 @@
-/* Blanket Run: warm, calm, made for a cold night in Patna.
-   Deep night blue, marigold as the one accent (only ever a fill, with dark text on it), a clean light background.
+/* Blanket Run: a snowy night. Night blue sky, snow-white pages, a warm lamp yellow for delivered blankets, berry for
+   a changed route. Baloo 2 for all text, Modak only for the big number in the sky.
    Contrast: every text colour below is at least 4.5:1 on the background it sits on. */
 :root {
-  --night: #14233f;        /* header, delivered band, main text on light: 15:1 on --bg */
-  --night-2: #263b63;
-  --ink: #1b2333;
-  --muted: #4b5568;        /* 6.9:1 on --bg */
-  --bg: #f7f4ee;
+  --night: #0d2152;        /* header, sky, main buttons: 15:1 with white */
+  --dusk: #2b5fac;
+  --ice: #bfe3ff;          /* windows on the way */
+  --snow: #f5f9ff;         /* the page */
+  --ink: #10264f;          /* text: 14:1 on --snow */
+  --soft: #48608c;         /* quiet text: 6.2:1 on --snow */
+  --lamp: #ffc243;         /* delivered: fills only, with --ink text on it */
+  --lamp-soft: #fff3d6;
+  --berry: #c9185b;        /* route changed: 5.4:1 on --snow, and with white text */
+  --line: #cfdff3;
   --surface: #ffffff;
-  --line: #ddd5c6;
-  --marigold: #f2a516;     /* fills only, with --night text on it (7.9:1) */
-  --marigold-soft: #fdf0d3;
-  --danger: #9b1c1c;
-  --radius: 14px;
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  font-family: "Mukta", system-ui, sans-serif;
+  --radius: 16px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  font-family: "Baloo 2", system-ui, sans-serif;
+  font-weight: 500;
   font-size: 18px;
-  line-height: 1.5;
+  line-height: 1.4;
   color: var(--ink);
-  background: var(--bg);
+  background: var(--snow);
   -webkit-text-size-adjust: 100%;
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
+html { background: var(--night); }
+body { margin: 0; background: var(--snow); }
 
 /* ---------- header and page ---------- */
-header { background: var(--night); color: #fff; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 1.15rem; letter-spacing: 0.01em; }
+header { background: var(--night); color: #fff; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 1.1rem; }
 .logo { flex: none; }
-main { max-width: 520px; margin: 0 auto; padding: 16px 16px 24px; min-height: 70vh; overflow-wrap: anywhere; }
+main { max-width: 520px; margin: 0 auto; padding: 16px 20px 28px; min-height: 70vh; overflow-wrap: anywhere; }
 main.wide { max-width: 1120px; }
-footer { text-align: center; padding: 18px 16px 24px; font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+footer { text-align: center; padding: 18px 16px 24px; font-size: 0.85rem; color: var(--soft); overflow-wrap: anywhere; }
 
-h1, h2, h3 { color: var(--night); line-height: 1.2; margin: 1.5rem 0 0.5rem; }
-h1 { font-size: 1.6rem; }
-h2 { font-size: 1.2rem; }
-h3 { font-size: 1.05rem; }
-main > h1:first-child, main > section:first-child { margin-top: 0.5rem; }
+h1, h2, h3 { color: var(--ink); line-height: 1.12; margin: 1.4rem 0 0.5rem; font-weight: 700; letter-spacing: -0.01em; }
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1.08rem; }
+main > h1:first-child, main > section:first-child, .scene + h1, .town-key + h1 { margin-top: 0.6rem; }
+main > .scene { margin: -16px -20px 10px; } /* the sky starts right under the header, edge to edge */
 li > h2:first-child, li > h3:first-child, section > h2:first-child, form > h2:first-child { margin-top: 0; }
 p { margin: 0.5rem 0; }
-.big { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--night); font-variant-numeric: tabular-nums; margin-right: 0.15em; }
+.big { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 0.15em; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- the snowy scene: sky, moon, far town, houses, ground, ride, snow ---------- */
+.scene {
+  position: relative; overflow: hidden; container-type: inline-size; display: flex; flex-direction: column;
+  margin: -16px -20px 10px; min-height: 200px; padding: 14px 0 64px;
+  background: linear-gradient(#0d2152, #2b5fac 58%, #9ccaf0);
+}
+.scene.tall { min-height: 380px; }
+.scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
+.moon { position: absolute; right: 30px; top: 22px; width: 42px; height: 42px; border-radius: 50%; background: #fffbe9; box-shadow: 0 0 50px 16px #fff6cf55; }
+.far { position: absolute; left: 0; bottom: 54px; width: 100%; height: 150px; }
+.ground { position: absolute; left: 0; bottom: -1px; width: 100%; height: 88px; z-index: 3; }
+.say { position: relative; z-index: 7; padding: 0 20px; margin-right: 76px; color: #fff; font-weight: 700; font-size: 1.05rem; line-height: 1.2; }
+.sky-n { display: block; font: 400 104px/0.8 "Modak", "Baloo 2", sans-serif; color: #fff; margin: 6px 0 -4px; font-variant-numeric: tabular-nums; }
+.tall .sky-n { font-size: 150px; color: var(--lamp); }
+.sky-title { display: block; font-size: 2.35rem; line-height: 1.04; letter-spacing: -0.02em; max-width: 300px; margin-top: 8px; }
+.houses { position: relative; z-index: 2; margin-top: auto; padding: 22px 10px 0; display: flex; justify-content: center; align-items: flex-end; gap: 18px; --ww: 17px; }
+.scene.many .houses { gap: 10px; --ww: 14px; }
+.house { position: relative; flex: 0 1 auto; min-width: 0; max-width: 46%; padding: 15px 10px 0; background: #743452; border-radius: 3px 3px 0 0; }
+.house.h-b { background: #1f6170; }
+.house.h-point { background: #45507e; }
+.house .cap { position: absolute; left: -6px; top: -13px; width: calc(100% + 12px); height: 24px; }
+.wins { display: grid; gap: 6px 6px; justify-content: center; }
+.wins.c2 { grid-template-columns: repeat(2, var(--ww)); }
+.wins.c3 { grid-template-columns: repeat(3, var(--ww)); }
+.wins.c4 { grid-template-columns: repeat(4, var(--ww)); }
+.wins.c5 { grid-template-columns: repeat(5, var(--ww)); }
+.sign { margin-top: 8px; min-height: 25px; padding-bottom: 4px; text-align: center; color: #fff; font-weight: 700; font-size: 13px; line-height: 1.1; overflow-wrap: anywhere; }
+.spill { position: absolute; left: -24px; right: -24px; bottom: -26px; height: 46px; background: radial-gradient(closest-side, #ffce66, #ffce6600); opacity: 0; z-index: 4; transition: opacity 900ms var(--ease); }
+.spill.on { opacity: 1; }
+
+/* One window is one blanket. Each kind has its own colour AND its own shape detail; the text key says it in words. */
+.w { height: calc(var(--ww) * 1.18); border-radius: 8px 8px 2px 2px; background: #101e45; box-shadow: inset 0 0 0 1.5px #ffffff59; }
+.w-need { background: #101e45; }
+.w-way { background: var(--ice); box-shadow: none; }
+.w-offer { background: #ff5f9c; box-shadow: inset 0 0 0 2px #fff; }
+.w-done { background: linear-gradient(#fff0b8, var(--lamp)); box-shadow: 0 0 13px 3px #ffc243b8; }
+.w-free { background: transparent; box-shadow: inset 0 0 0 2px #fff; }
+.w-back { background: #9aa3b2; box-shadow: inset 0 -4px 0 #6f7889; }
+.ride { position: absolute; z-index: 5; bottom: 2px; left: 0; width: 84px; height: 62px; transform: translateX(calc(var(--p) * 1cqw)); transition: transform 1300ms cubic-bezier(0.5, 0, 0.2, 1); }
+
+/* the text key under the scene, and in plain rows */
+.town-key { margin: 0 0 6px; }
+.key { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 2px 18px; font-weight: 700; font-size: 1rem; }
+.key li { display: flex; align-items: center; gap: 6px; }
+.key b { font-variant-numeric: tabular-nums; }
+.sw { display: inline-block; flex: none; width: 14px; height: 17px; border-radius: 6px 6px 2px 2px; border: 1.5px solid var(--ink); }
+.sw.w-need { background: #101e45; }
+.sw.w-way { background: var(--ice); }
+.sw.w-offer { background: #ff5f9c; }
+.sw.w-done { background: var(--lamp); }
+.sw.w-free { background: #fff; border-style: dashed; }
+.sw.w-back { background: #9aa3b2; }
+.scale { font-size: 0.9rem; color: var(--soft); margin: 4px 0 0; }
 
 /* ---------- forms and buttons ---------- */
 form { display: grid; gap: 14px; }
-.field { display: grid; gap: 4px; font-weight: 700; color: var(--night); }
-.field small { font-weight: 400; color: var(--muted); }
+.field { display: grid; gap: 4px; font-weight: 700; color: var(--ink); }
+.field small { font-weight: 500; color: var(--soft); }
 .field input, select {
-  font: inherit; font-weight: 400; color: var(--ink); width: 100%; max-width: 100%; min-height: 50px; padding: 10px 12px;
-  border: 2px solid #6b7280; border-radius: 10px; background: var(--surface);
+  font: inherit; font-weight: 500; color: var(--ink); width: 100%; max-width: 100%; min-height: 50px; padding: 10px 12px;
+  border: 2px solid #6e82a8; border-radius: 12px; background: var(--surface);
 }
 button {
-  font: inherit; font-weight: 700; min-height: 50px; max-width: 100%; padding: 8px 16px; border-radius: 12px; cursor: pointer;
-  white-space: normal; line-height: 1.25; background: var(--surface); color: var(--night); border: 2px solid var(--night);
-  transition: transform 90ms var(--ease), background-color 120ms;
+  font: inherit; font-weight: 700; min-height: 50px; max-width: 100%; padding: 8px 16px; border-radius: 14px; cursor: pointer;
+  white-space: normal; line-height: 1.2; background: var(--surface); color: var(--ink); border: 2px solid var(--ink);
+  transition: transform 120ms var(--ease), background-color 160ms;
 }
-button:active:not(:disabled) { transform: scale(0.97); }  /* press feedback */
-button.primary { background: var(--marigold); color: var(--night); border-color: var(--night); box-shadow: 0 3px 0 var(--night); }
-button.primary:active:not(:disabled) { transform: translateY(2px) scale(0.99); box-shadow: 0 1px 0 var(--night); }
-button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+button:active:not(:disabled) { transform: translateY(2px); }
 button:disabled { opacity: 0.6; cursor: default; }
+/* The main button: night blue, with snow on top. Pressing it shakes the snow off (see shakeSnow in Scene.tsx). */
+button.go { position: relative; display: block; width: 100%; border: 0; border-radius: 18px; background: var(--night); color: #fff; padding: 22px 16px 17px; font-size: 1.15rem; margin-top: 16px; min-height: 60px; }
+button.go:hover:not(:disabled) { background: #1a3577; }
+button.go.pink { background: var(--berry); }
+button.go.pink:hover:not(:disabled) { background: #a80f48; }
+button.go .cap { position: absolute; left: -3px; top: -9px; width: calc(100% + 6px); height: 24px; filter: drop-shadow(0 2px 1px #0d215255); pointer-events: none; }
+.bits { position: fixed; z-index: 50; height: 0; pointer-events: none; }
+.bit { position: absolute; top: 0; width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0d215266; }
 button.link {
-  display: block; background: none; border: 0; box-shadow: none; color: var(--night); text-decoration: underline; text-underline-offset: 3px;
-  font-weight: 400; min-height: 44px; padding: 8px 0; margin: 4px 0; text-align: start;
+  display: block; background: none; border: 0; box-shadow: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px;
+  font-weight: 500; min-height: 44px; padding: 8px 0; margin: 4px 0; text-align: start;
 }
-:focus-visible { outline: 3px solid var(--night); outline-offset: 3px; }
-header :focus-visible { outline-color: var(--marigold); }
+button.link.small { font-size: 0.95rem; margin: 2px 0 0; }
+button.link.quiet { width: 100%; text-align: center; padding-top: 14px; }
+:focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; box-shadow: 0 0 0 7px var(--ink); }
 header button.lang { background: transparent; color: #fff; border: 2px solid rgba(255, 255, 255, 0.85); min-width: 48px; min-height: 44px; padding: 4px 14px; }
 main > button:not(.link), form > button { width: 100%; margin-top: 8px; }
+main > button.go, form > button.go { margin-top: 16px; }
 .row { display: grid; gap: 8px; margin-top: 8px; }
 
-.notice { background: var(--marigold-soft); color: var(--ink); border: 0; border-left: 6px solid var(--marigold); padding: 10px 14px; border-radius: 10px; }
+.notice { background: var(--lamp-soft); color: var(--ink); border: 0; border-left: 6px solid var(--lamp); padding: 10px 14px; border-radius: 12px; }
 
-/* ---------- cards ---------- */
+/* ---------- cards and plain rows ---------- */
 .cards, .stops, .offers, .history { list-style: none; padding: 0; display: grid; gap: 12px; margin: 0.5rem 0 0; }
 .cards > li, section.cards {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 0;
-  box-shadow: 0 1px 0 rgba(20, 35, 63, 0.04), 0 6px 18px -12px rgba(20, 35, 63, 0.25);
+  box-shadow: 0 6px 18px -12px rgba(13, 33, 82, 0.3);
 }
 section.cards { margin-bottom: 12px; }
 .cards > li > button, .route-card button { width: 100%; margin-top: 10px; }
-.cards.people > li { padding: 8px; }
-.cards.people button { width: 100%; text-align: start; }
+.cards > li > button.go, .route-card button.go { margin-top: 16px; }
+.cards.people > li { padding: 4px 8px 12px; border: 0; background: none; box-shadow: none; }
+.cards.people button { text-align: start; }
 .cards.stock > li { display: flex; align-items: baseline; gap: 6px; }
 
 /* Load card: big quantity, from, to, distance, urgency */
 .load-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.load-top h2 { margin: 0; font-size: 1.1rem; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+.load-top h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
 .load-top .big { font-size: 2.4rem; }
-.urgency { flex: none; font-size: 0.85rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 2px solid var(--night); color: var(--night); white-space: nowrap; }
-.urgency.u-tonight { background: var(--marigold); }
-.urgency.u-later { border-color: var(--muted); color: var(--muted); }
+.urgency { flex: none; font-size: 0.85rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 2px solid var(--ink); color: var(--ink); white-space: nowrap; }
+.urgency.u-tonight { background: var(--lamp); }
+.urgency.u-later { border-color: var(--soft); color: var(--soft); }
 .trip { margin: 12px 0 0; display: grid; gap: 0; position: relative; padding-left: 22px; }
-.trip::before { content: ""; position: absolute; left: 6px; top: 12px; bottom: 12px; border-left: 2px dashed #8a93a5; }
+.trip::before { content: ""; position: absolute; left: 6px; top: 12px; bottom: 12px; border-left: 2px dashed #8ba3c7; }
 .trip div { position: relative; padding: 2px 0; }
-.trip div::before { content: ""; position: absolute; left: -22px; top: 9px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 3px solid var(--night); }
-.trip div + div::before { background: var(--night); }
-.trip dt { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-.trip dd { margin: 0; font-weight: 700; color: var(--night); }
-.trip .km { font-weight: 400; color: var(--muted); white-space: nowrap; }
-
-/* ---------- the blanket strip (load ledger) ---------- */
-.strip-wrap { margin: 10px 0 4px; }
-.run-head > p { margin-bottom: 0; }
-.strip { display: flex; height: 46px; padding: 0 10px; position: relative; }
-/* fringe at both ends, like the edge of a woven blanket */
-.strip::before, .strip::after {
-  content: ""; position: absolute; top: 6px; bottom: 6px; width: 10px;
-  background: repeating-linear-gradient(180deg, var(--night) 0 2px, transparent 2px 5px);
-}
-.strip::before { left: 0; }
-.strip::after { right: 0; }
-.band {
-  flex: 0 1 0; min-width: 0; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
-  container-type: inline-size; border-top: 3px solid var(--night); border-bottom: 3px solid var(--night);
-  transition: flex-grow 420ms var(--ease);
-}
-.band:first-child { border-left: 3px solid var(--night); border-radius: 8px 0 0 8px; }
-.band:last-child { border-right: 3px solid var(--night); border-radius: 0 8px 8px 0; }
-.band + .band { box-shadow: inset 3px 0 0 var(--bg); } /* a stitched seam between bands */
-.band b { position: relative; z-index: 1; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
-@container (max-width: 34px) { .band b { visibility: hidden; } } /* too narrow: the number is only in the legend */
-
-/* each kind: its own colour and its own weave */
-.k-done { background: var(--night) repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 2px, transparent 2px 7px); color: #fff; }
-.k-moving { background: var(--marigold) repeating-linear-gradient(45deg, rgba(20, 35, 63, 0.14) 0 3px, transparent 3px 9px); color: var(--night); }
-.k-offered { background: #fbe4b4 radial-gradient(rgba(20, 35, 63, 0.3) 1.2px, transparent 1.8px) 0 0 / 8px 8px; color: var(--night); }
-.k-open {
-  background: #ebe5d8 linear-gradient(90deg, rgba(20, 35, 63, 0.1) 50%, transparent 50%) 0 0 / 12px 12px;
-  color: var(--night);
-}
-.k-open::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(20, 35, 63, 0.08) 50%, transparent 50%) 0 0 / 12px 12px; }
-.k-back { background: #4c5d86 repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.16) 0 3px, transparent 3px 8px); color: #fff; }
-
-.legend { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.92rem; color: var(--ink); }
-.legend li { display: flex; align-items: center; gap: 6px; }
-.swatch { display: inline-block; position: relative; overflow: hidden; width: 18px; height: 18px; border-radius: 5px; border: 2px solid var(--night); flex: none; }
+.trip div::before { content: ""; position: absolute; left: -22px; top: 9px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 3px solid var(--ink); }
+.trip div + div::before { background: var(--ink); }
+.trip dt { font-size: 0.8rem; color: var(--soft); text-transform: uppercase; letter-spacing: 0.06em; }
+.trip dd { margin: 0; font-weight: 700; color: var(--ink); }
+.trip .km { font-weight: 500; color: var(--soft); white-space: nowrap; }
 
 /* ---------- sign-in welcome ---------- */
-.welcome {
-  background: var(--night); color: #fff; border-radius: 18px; padding: 22px 18px 18px; margin: 0.5rem 0 1rem; position: relative; overflow: hidden;
-  background-image: radial-gradient(1.5px 1.5px at 18% 22%, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1px 1px at 72% 14%, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(1.5px 1.5px at 88% 38%, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 40% 8%, rgba(255, 255, 255, 0.6), transparent);
-}
-.welcome h1 { color: #fff; margin: 0 0 8px; font-size: 1.65rem; }
-.welcome > p { color: #e6eaf2; margin: 0 0 14px; }
-.sample { background: var(--bg); color: var(--ink); border-radius: 12px; padding: 4px 12px 8px; }
-.caption { font-size: 0.85rem; color: var(--muted); margin: 4px 0 0; }
+.welcome { margin: 0.4rem 0 1rem; }
+.welcome h1 { margin: 0 0 8px; font-size: 1.75rem; }
+.caption { font-size: 0.9rem; color: var(--soft); margin: 4px 0 0; }
 
-/* ---------- My run: a vertical route line ---------- */
-.run-head h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+/* ---------- My run: footprints in the snow from stop to stop ---------- */
+.run-head h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; margin-top: 0.4rem; }
 .route { list-style: none; padding: 0; margin: 0.5rem 0 0; position: relative; }
-.route > li { position: relative; padding: 0 0 14px 44px; }
-.route > li::before { content: ""; position: absolute; left: 15px; top: 34px; bottom: -2px; width: 4px; border-radius: 2px; background: #c5bfb2; }
-.route > li:last-child::before { display: none; }
-.route > li.passed::before { background: var(--night); }
-.node {
-  position: absolute; left: 0; top: 10px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--surface); border: 3px solid var(--night); color: var(--night); font-weight: 700; font-size: 0.95rem;
+.route > li { position: relative; padding: 0 0 18px 46px; }
+.route > li::before {
+  content: ""; position: absolute; left: 6px; top: 40px; bottom: 6px; width: 15px;
+  background: radial-gradient(ellipse 3px 5px at 4px 6px, var(--t, #b5c9e4) 96%, transparent),
+    radial-gradient(ellipse 3px 5px at 11px 15px, var(--t, #b5c9e4) 96%, transparent);
+  background-size: 15px 20px;
 }
-.passed > .node { background: var(--night); }
-.passed > .node::after { content: ""; width: 7px; height: 13px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
-.next > .node { background: var(--marigold); box-shadow: 0 0 0 5px var(--marigold-soft); }
-.offered > .node { border-style: dashed; }
-.stop-body { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
-.passed .stop-body { background: transparent; border-color: transparent; padding-top: 14px; padding-bottom: 6px; }
-.next .stop-body { border: 3px solid var(--night); box-shadow: 0 10px 24px -14px rgba(20, 35, 63, 0.5); }
+.route > li:last-child::before { display: none; }
+.route > li.passed { --t: #48608c; }
+.node {
+  position: absolute; left: 1px; top: 8px; width: 25px; height: 29px; border-radius: 12px 12px 4px 4px; display: grid; place-items: center;
+  background: #fff; box-shadow: inset 0 0 0 3px #8ba3c7; color: var(--ink); font-weight: 700; font-size: 0.85rem;
+}
+.passed > .node { background: #101e45; box-shadow: none; }
+.passed > .node::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
+.lamp > .node { background: linear-gradient(#fff0b8, var(--lamp)); box-shadow: 0 0 12px 3px #ffc243aa, inset 0 0 0 2px #a86500; }
+.lamp > .node::after { border-color: var(--ink); }
+.next > .node { background: var(--ice); box-shadow: inset 0 0 0 3px var(--ink); }
+.offered > .node { background: #ff5f9c; box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px var(--berry); color: #fff; }
+.stop-body { padding: 6px 0 0; }
+.stop-body strong { font-size: 1.2rem; }
+.passed .stop-body { opacity: 0.85; }
 .stop-body p { margin: 4px 0; }
-.stop-body > button { width: 100%; margin-top: 10px; }
-.eyebrow { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 !important; }
-.next-tag { display: block; width: fit-content; background: var(--marigold); color: var(--night); font-weight: 700; font-size: 0.8rem; padding: 1px 10px; border-radius: 999px; margin: 0 0 6px !important; }
-.qty-inline { font-weight: 700; color: var(--night); }
+.stop-body > button:not(.link) { width: 100%; margin-top: 12px; }
+.stop-body > button.go { margin-top: 18px; }
+.eyebrow { font-size: 0.8rem; color: var(--soft); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 !important; }
+.next-tag { display: block; width: fit-content; background: var(--lamp); color: var(--ink); font-weight: 700; font-size: 0.8rem; padding: 1px 10px; border-radius: 999px; margin: 0 0 4px !important; }
+.qty-inline { font-weight: 700; color: var(--ink); }
 
 /* ---------- "Your route changed" and "Run complete" ---------- */
-.route-card { background: var(--surface); border: 3px solid var(--night); border-top: 10px solid var(--marigold); border-radius: var(--radius); padding: 14px 16px; margin: 12px 0; }
-.route-card h2 { margin-top: 0; }
-.route-card p { margin: 6px 0; }
+.route-card { background: var(--surface); border: 3px solid var(--berry); border-radius: 20px; padding: 16px 18px; margin: 12px 0 18px; }
+.route-card h2 { margin-top: 0; color: var(--berry); font-size: 1.85rem; }
+.route-card p { margin: 6px 0; font-size: 1.05rem; }
+.cut { display: flex; align-items: center; gap: 18px; font-weight: 700; font-size: 72px; line-height: 1; letter-spacing: -0.03em; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+.cut s { color: #5d769f; text-decoration: none; position: relative; }
+.cut s::after { content: ""; position: absolute; left: -6px; right: -6px; top: 43%; height: 6px; border-radius: 3px; background: var(--berry); transform: rotate(-12deg); }
+.cut span { color: var(--berry); }
 .offers li { border-top: 2px solid var(--line); padding-top: 10px; }
-.done-card { background: var(--night); color: #fff; border-radius: 18px; padding: 18px; margin: 0.5rem 0 1rem; }
-.done-card h2 { color: #fff; margin: 0 0 6px; }
-.done-card p { color: #e6eaf2; }
-.done-sum { font-size: 1.35rem; font-weight: 700; color: #fff !important; line-height: 1.35; }
-.done-card button { width: 100%; margin-top: 8px; background: var(--marigold); color: var(--night); border-color: var(--marigold); }
-.done-card :focus-visible { outline-color: var(--marigold); }
+.done-card { margin: 0.4rem 0 1rem; }
+.done-card h2 { font-size: 1.85rem; margin: 0 0 6px; }
+.done-sum { font-size: 1.3rem; font-weight: 700; line-height: 1.35; }
 @property --n { syntax: "<integer>"; inherits: false; initial-value: 0; }
-.count { --n: var(--to); counter-reset: n var(--n); display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; color: var(--marigold); font-size: 1.6em; }
+.count { --n: var(--to); counter-reset: n var(--n); display: inline-block; min-width: 2ch; }
 .count::after { content: counter(n); }
 
 /* ---------- admin ---------- */
@@ -194,45 +224,48 @@ section.cards { margin-bottom: 12px; }
 .totals div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 6px; text-align: center; min-width: 0; }
 .totals div:first-child { background: var(--night); border-color: var(--night); }
 .totals div:first-child dt, .totals div:first-child dd { color: #fff; }
-.totals dt { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
-.totals dd { margin: 4px 0 0; font-size: 1.8rem; font-weight: 700; color: var(--night); }
+.totals dt { font-size: 0.85rem; color: var(--soft); overflow-wrap: anywhere; }
+.totals dd { margin: 4px 0 0; font-size: 1.8rem; font-weight: 700; color: var(--ink); }
 .history li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
-.history small { display: block; color: var(--muted); margin-top: 2px; }
+.history small { display: block; color: var(--soft); margin-top: 2px; }
 @media (min-width: 960px) {
   .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
   main.wide .totals dd { font-size: 2.2rem; }
 }
+@media (min-width: 561px) { .scene { border-radius: 0 0 24px 24px; } }
 
 /* ---------- loading placeholders ---------- */
 .placeholders { display: grid; gap: 12px; margin-top: 0.5rem; }
 .placeholder { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; height: 168px; display: grid; gap: 12px; align-content: start; }
-.placeholder span { display: block; height: 16px; border-radius: 8px; background: #ebe6dc; }
+.placeholder span { display: block; height: 16px; border-radius: 8px; background: #e3ecf8; }
 .placeholder span:first-child { width: 45%; height: 30px; }
 .placeholder span:nth-child(2) { width: 80%; }
 .placeholder span:nth-child(3) { width: 60%; }
 
-/* ---------- animations: CSS only, all under 500 ms, and each one runs only when its value really changes ---------- */
+/* Deleting your own account: kept apart at the bottom, after sign out, so nobody taps it by mistake. */
+.account { margin-top: 28px; padding-top: 16px; border-top: 2px solid var(--line); }
+.hint { font-size: 0.9rem; color: var(--soft); margin-top: 16px; }
+
+/* ---------- animations: each one runs only when its value really changes ---------- */
 @media (prefers-reduced-motion: no-preference) {
-  /* 1. a new band grows in: the strip splits from 20 into 8 and 12 */
-  .band.enter { animation: band-in 450ms var(--ease) both; }
-  /* 2. "Your route changed" slides in once */
+  /* a window lights up when its blankets are delivered, one after another */
+  .w.lit { animation: lit 620ms var(--ease) both; animation-delay: calc(var(--n, 0) * 70ms); }
+  /* "Your route changed" slides in once, and 20 is struck through to 8 */
   .route-card.slide-in { animation: slide-in 380ms var(--ease) both; }
-  /* 3. a band fills when its delivery is saved */
-  .band.fill::before { content: ""; position: absolute; inset: 0; background: inherit; transform-origin: left; animation: fill 450ms var(--ease) both; }
-  /* 4. the total counts up on "Run complete" */
-  .count.counting { animation: count-up 480ms ease-out both; }
-  /* 5. placeholders breathe gently while loading (press feedback is the button transition above) */
+  .route-card.slide-in .cut s::after { animation: strike 420ms 500ms var(--ease) both; }
+  /* the total counts up in the sky on "Run complete" */
+  .count.counting { animation: count-up 1100ms ease-out both; }
   .placeholder span { animation: breathe 480ms ease-in-out infinite alternate; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
-@keyframes band-in { from { flex-grow: 0; opacity: 0.4; } }
+@keyframes lit {
+  0% { background: #bfe3ff; box-shadow: none; transform: none; }
+  45% { background: #fff; box-shadow: 0 0 30px 12px #ffd36f; transform: scale(1.4); }
+  100% { transform: none; }
+}
 @keyframes slide-in { from { transform: translateY(-14px); opacity: 0; } }
-@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes strike { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes count-up { from { --n: 0; } }
 @keyframes breathe { to { opacity: 0.55; } }
-
-/* Deleting your own account: kept apart at the bottom, after sign out, so nobody taps it by mistake. */
-.account { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
-.hint { font-size: 0.9rem; color: var(--muted); margin-top: 16px; }

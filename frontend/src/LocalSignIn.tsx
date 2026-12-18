@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { localSignIn } from "./auth";
 import { Placeholder, Welcome } from "./ui";
+import { Go } from "./Scene";
 
 type Person = { key: string; name: string; role: string };
 
@@ -25,7 +26,7 @@ export default function LocalSignIn({ onSignedIn }: { onSignedIn: () => void }) 
       <ul className="cards people">
         {people?.map((p) => (
           <li key={p.key}>
-            <button className="primary" onClick={() => { localSignIn(p.key); onSignedIn(); }}>{p.name} ({p.role})</button>
+            <Go onClick={() => { localSignIn(p.key); onSignedIn(); }}>{p.name} ({p.role})</Go>
           </li>
         ))}
       </ul>

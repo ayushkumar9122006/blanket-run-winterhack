@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { changeRequest, createRequest, getRequests, type Request } from "./api";
-import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, SignOut, Strip, problemText, urgencyOptions, useAction } from "./ui";
-import type { Band } from "./strip";
+import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, SignOut, problemText, urgencyOptions, useAction } from "./ui";
+import { requestHouse, totalsByKind } from "./town";
+import { Go, Key, Scene } from "./Scene";
 import { itemName, itemTitle, requestStatus, sizeName, t, urgencyName } from "./text";
 
 function NewRequest({ onDone }: { onDone: () => void }) {
@@ -19,7 +20,7 @@ function NewRequest({ onDone }: { onDone: () => void }) {
       <Choice label={t("shel.howSoon")} value={urgency} onChange={setUrgency} options={urgencyOptions()} />
       <Field label={t("shel.howMany")} type="number" value={needed} onChange={setNeeded} hint={t("shel.howManyHint")} />
       <Problem text={problem} />
-      <button className="primary" disabled={busy}>{busy ? t("app.wait") : t("shel.ask")}</button>
+      <Go disabled={busy}>{busy ? t("app.wait") : t("shel.ask")}</Go>
     </form>
   );
 }
@@ -39,24 +40,20 @@ function RequestCard({ request, onChanged }: { request: Request; onChanged: () =
         <span className={`urgency u-${request.urgency}`}>{urgencyName(request.urgency)}</span>
       </div>
       <p><strong>{requestStatus(request.status)}</strong></p>
-      <Strip bands={([
-        { key: "done", kind: "done", value: request.delivered, label: t("ledger.delivered") },
-        { key: "moving", kind: "moving", value: request.reserved, label: t("ledger.onTheWay") },
-        { key: "open", kind: "open", value: request.open, label: t("shel.stillNeeded") },
-      ] as Band[]).filter((b) => b.value > 0)} />
+      <Key parts={totalsByKind([requestHouse(request.request_id, "", request)])} />
       <Problem text={problem} />
       {live && !editing && (
         <div className="row">
           <button onClick={() => setEditing(true)}>{t("shel.change")}</button>
           {!sure && <button onClick={() => setSure(true)}>{t("shel.cancel")}</button>}
-          {sure && <button className="danger" disabled={busy} onClick={() => run(() => changeRequest(request.request_id, { cancel: true }), onChanged)}>{t("shel.cancelYes")}</button>}
+          {sure && <Go tone="berry" disabled={busy} onClick={() => run(() => changeRequest(request.request_id, { cancel: true }), onChanged)}>{t("shel.cancelYes")}</Go>}
         </div>
       )}
       {editing && (
         <form onSubmit={(e) => { e.preventDefault(); run(() => changeRequest(request.request_id, { needed: Number(needed) }), () => { setEditing(false); onChanged(); }); }}>
           <Field label={t("shel.newNumber")} type="number" value={needed} onChange={setNeeded}
             hint={t("shel.newNumberHint", { min: Math.max(1, request.delivered) })} />
-          <button className="primary" disabled={busy}>{t("shel.save")}</button>
+          <Go disabled={busy}>{t("shel.save")}</Go>
           <button type="button" className="link" onClick={() => setEditing(false)}>{t("shel.keep", { n: request.needed })}</button>
         </form>
       )}
@@ -74,11 +71,17 @@ export default function Shelter({ name, onSignedOut }: { name: string; onSignedO
   }, []);
   useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
 
+  // Only the first live request gets the snowy scene. Every request, that one too, is a plain card below.
+  const top = requests?.find((r) => r.status !== "CANCELLED" && r.status !== "MET") ?? requests?.[0];
   return (
     <main>
+      {requests && (top
+        ? <Scene label={t("shel.title", { name })} unit={itemName(top.item)} houses={[requestHouse(top.request_id, name, top)]}
+            sky={top.open > 0 ? { big: top.open, words: t("sky.stillNeeded") } : { big: top.delivered, words: t("sky.delivered") }} />
+        : <Scene houses={[]} label={t("shel.title", { name })} />)}
       <h1>{t("shel.title", { name })}</h1>
       <Problem text={problem} />
-      {!adding && <button className="primary" onClick={() => setAdding(true)}>{t("shel.new")}</button>}
+      {!adding && <Go onClick={() => setAdding(true)}>{t("shel.new")}</Go>}
       {adding && <><h2>{t("shel.new")}</h2><NewRequest onDone={() => { setAdding(false); refresh(); }} /><button className="link" onClick={() => setAdding(false)}>{t("shel.back")}</button></>}
       {!requests && !problem && <Placeholder />}
       {requests && requests.length === 0 && !adding && <p>{t("shel.none")}</p>}

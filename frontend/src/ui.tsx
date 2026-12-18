@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { rememberBands, type Band, type BandMemory } from "./strip";
+import { oneAtATime } from "./town";
+import { Go, Scene } from "./Scene";
 import { ApiError, deleteMe } from "./api";
 import { announce, errorText, setEnglishOnly, t, urgencyName } from "./text";
 
@@ -39,10 +40,13 @@ export function Choice(props: { label: string; value: string; options: [string, 
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const once = useRef(oneAtATime()); // a double tap sends one request, even before the button shows "Please wait"
   async function run(work: () => Promise<unknown>, after?: () => void) {
-    setBusy(true);
-    setError(null);
-    try { await work(); after?.(); } catch (caught) { setError(caught); } finally { setBusy(false); }
+    await once.current(async () => {
+      setBusy(true);
+      setError(null);
+      try { await work(); after?.(); } catch (caught) { setError(caught); } finally { setBusy(false); }
+    });
   }
   // `error` is the raw error, for screens that react to a particular code (for example ALREADY_CLAIMED)
   return { busy, problem: error ? problemText(error) : "", error, run, clear: () => setError(null) };
@@ -52,45 +56,21 @@ export function Problem({ text }: { text: string }) {
   return text ? <p role="alert" className="notice">{text}</p> : null;
 }
 
-/** The blanket strip: one woven band per part, each with its own colour, pattern and number. Parts that are 0 are
- *  left out. A band too narrow for its number hides it (CSS container query); the legend always has every number,
- *  in words, so meaning never depends on colour alone. Animations: see rememberBands in strip.ts. */
-export function Strip({ bands, label = t("ledger.label") }: { bands: Band[]; label?: string }) {
-  const memory = useRef<BandMemory | null>(null);
-  memory.current = rememberBands(memory.current, bands);
-  const { entered, filled } = memory.current;
-  if (bands.length === 0) return null;
-  return (
-    <figure className="strip-wrap" aria-label={label}>
-      <div className="strip" aria-hidden="true">
-        {bands.map((b) => (
-          <span key={b.key} className={`band k-${b.kind}${entered.has(b.key) ? " enter" : ""}${filled.has(b.key) ? " fill" : ""}`} style={{ flexGrow: b.value }}>
-            <b>{b.value}</b>
-          </span>
-        ))}
-      </div>
-      <ul className="legend">
-        {bands.map((b) => <li key={b.key}><i className={`swatch k-${b.kind}`} aria-hidden="true" /><strong>{b.value}</strong> {b.label}</li>)}
-      </ul>
-    </figure>
-  );
-}
-
-/** Sign-in: what the app does in one sentence, and an example strip. Shared by the Cognito and the local sign-in. */
+/** Sign-in: what the app does, under a tall snowy scene where 8 + 12 delivered blankets light two houses.
+ *  Shared by the Cognito and the local sign-in. */
 export function Welcome() {
-  const example: Band[] = [
-    { key: "a", kind: "done", value: 8, label: `Lantern House: ${t("ledger.delivered")}` },
-    { key: "b", kind: "moving", value: 12, label: `Asha Night Shelter: ${t("ledger.onTheWay")}` },
-  ];
   return (
-    <section className="welcome" aria-labelledby="welcome-title">
-      <h1 id="welcome-title">{t("welcome.title")}</h1>
-      <p>{t("welcome.text")}</p>
-      <div className="sample">
-        <Strip bands={example} label={t("welcome.example")} />
+    <>
+      <Scene tall label={t("welcome.example")} sky={{ title: t("welcome.sky") }} ride={{ at: 40, bundles: 3 }} houses={[
+        { key: "a", name: "Lantern House", type: "shelter", parts: [{ kind: "done", count: 8 }] },
+        { key: "b", name: "Asha Night Shelter", type: "shelter", parts: [{ kind: "done", count: 12 }] },
+      ]} />
+      <section className="welcome" aria-labelledby="welcome-title">
+        <h1 id="welcome-title">{t("welcome.title")}</h1>
+        <p>{t("welcome.text")}</p>
         <p className="caption">{t("welcome.example")}</p>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 
@@ -129,7 +109,7 @@ export function Confirm(props: { label: string; question: string; yes: string; k
   return (
     <div className="row" role="group" aria-label={props.label}>
       <p>{props.question}</p>
-      <button className="danger" disabled={props.busy} onClick={() => { setAsking(false); props.onYes(); }}>{props.yes}</button>
+      <Go tone="berry" disabled={props.busy} onClick={() => { setAsking(false); props.onYes(); }}>{props.yes}</Go>
       <button className="link" onClick={() => setAsking(false)}>{props.keep}</button>
     </div>
   );
