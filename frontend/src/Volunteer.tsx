@@ -11,6 +11,7 @@ import { deliverAllOf, loadHouse, ridePosition, runHouses, totalsByKind, type Ho
 import { Go, Key, Scene } from "./Scene";
 import { Confirm, DeleteAccount, Field, Placeholder, Problem, SignOut, problemText, useAction, useNow } from "./ui";
 import { itemName as itemWord, sizeName, stopStatus, t, timeLeftWords, urgencyName } from "./text";
+import { backgroundRefresh } from "./refresh";
 
 const itemName = (item: string, size: string) => `${itemWord(item)}, ${sizeName(size)}`;
 const changeWords = {
@@ -260,7 +261,9 @@ function LoadsScene({ first }: { first: Load | undefined }) {
   );
 }
 
-export default function Volunteer({ profile, onApply, onSignedOut }: { profile: Profile; onApply: () => void; onSignedOut: () => void }) {
+export default function Volunteer({ profile, onApply, onSignedOut, roleChanged }: {
+  profile: Profile; onApply: () => void; onSignedOut: () => void; roleChanged: () => Promise<boolean>;
+}) {
   const [loads, setLoads] = useState<Load[] | null>(null);
   const [runs, setRuns] = useState<MyRuns | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -275,12 +278,10 @@ export default function Volunteer({ profile, onApply, onSignedOut }: { profile: 
   };
   const closeSummary = () => { forgetFinishedRun(); setFinished(null); };
 
-  const refresh = useCallback(async () => {
-    try {
-      const [mine, open, news] = await Promise.all([getMyRuns(), getLoads(), getNotices()]);
-      setRuns(mine); setLoads(open.loads); setNotices(news.notices); setProblem("");
-    } catch (error) { setProblem(problemText(error)); }
-  }, []);
+  const refresh = useCallback(() => backgroundRefresh(async () => {
+    const [mine, open, news] = await Promise.all([getMyRuns(), getLoads(), getNotices()]);
+    setRuns(mine); setLoads(open.loads); setNotices(news.notices); setProblem("");
+  }, roleChanged, (error) => setProblem(problemText(error))), [roleChanged]);
   useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]); // PLAN.md: every 5 seconds, no WebSockets
 
   async function tryClaim(load: Load) {

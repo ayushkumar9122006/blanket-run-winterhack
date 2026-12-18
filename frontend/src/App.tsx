@@ -108,15 +108,26 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   }, [leave]);
   useEffect(() => { allowCalls(); refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
 
+  // A page's background refresh was refused (403). Read the profile again now: if the role or place changed (an admin
+  // approved this volunteer as a shelter), the page for the new role takes over and no error is shown.
+  const shown = useRef("");
+  shown.current = profile ? `${profile.role}|${profile.org?.org_id ?? ""}|${profile.org?.status ?? ""}` : "";
+  const roleChanged = useCallback(async () => {
+    const me = await getMe();
+    const changed = `${me.role}|${me.org?.org_id ?? ""}|${me.org?.status ?? ""}` !== shown.current;
+    setProfile(me);
+    return changed;
+  }, []);
+
   if (!profile) return <main><Problem text={problem} />{!problem && <Placeholder />}{problem && <button className="link" onClick={leave}>{t("auth.signout")}</button>}</main>;
   if (applying && profile.role === "volunteer" && !profile.org) {
     return <Apply onDone={() => { setApplying(false); refresh(); }} onBack={() => setApplying(false)} />;
   }
   const name = profile.org?.name ?? t("shel.ourPlace");
   if (profile.role === "admin") return <EnglishOnly><Admin onSignedOut={leave} /></EnglishOnly>;
-  if (profile.role === "shelter") return <Shelter name={name} onSignedOut={leave} />;
-  if (profile.role === "keeper") return <EnglishOnly><Keeper name={name} onSignedOut={leave} /></EnglishOnly>;
-  return <Volunteer profile={profile} onApply={() => setApplying(true)} onSignedOut={leave} />;
+  if (profile.role === "shelter") return <Shelter name={name} onSignedOut={leave} roleChanged={roleChanged} />;
+  if (profile.role === "keeper") return <EnglishOnly><Keeper name={name} onSignedOut={leave} roleChanged={roleChanged} /></EnglishOnly>;
+  return <Volunteer profile={profile} onApply={() => setApplying(true)} onSignedOut={leave} roleChanged={roleChanged} />;
 }
 
 /** A small folded blanket: three stripes on a rounded square. Decorative, so the screen reader skips it. */

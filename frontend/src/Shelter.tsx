@@ -4,6 +4,7 @@ import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, Sign
 import { requestHouse, totalsByKind } from "./town";
 import { Go, Key, Scene } from "./Scene";
 import { itemName, itemTitle, requestStatus, sizeName, t, urgencyName } from "./text";
+import { backgroundRefresh } from "./refresh";
 
 function NewRequest({ onDone }: { onDone: () => void }) {
   const [item, setItem] = useState("blanket");
@@ -61,14 +62,13 @@ function RequestCard({ request, onChanged }: { request: Request; onChanged: () =
   );
 }
 
-export default function Shelter({ name, onSignedOut }: { name: string; onSignedOut: () => void }) {
+export default function Shelter({ name, onSignedOut, roleChanged }: { name: string; onSignedOut: () => void; roleChanged: () => Promise<boolean> }) {
   const [requests, setRequests] = useState<Request[] | null>(null);
   const [problem, setProblem] = useState("");
   const [adding, setAdding] = useState(false);
 
-  const refresh = useCallback(async () => {
-    try { setRequests((await getRequests()).requests); setProblem(""); } catch (error) { setProblem(problemText(error)); }
-  }, []);
+  const refresh = useCallback(() => backgroundRefresh(async () => { setRequests((await getRequests()).requests); setProblem(""); },
+    roleChanged, (error) => setProblem(problemText(error))), [roleChanged]);
   useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
 
   // Only the first live request gets the snowy scene. Every request, that one too, is a plain card below.

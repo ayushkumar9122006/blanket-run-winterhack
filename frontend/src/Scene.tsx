@@ -148,7 +148,7 @@ export function Scene({ houses, sky = {}, ride, tall = false, claimed = false, u
   let order = 0;
   return (
     <>
-      <section ref={root} className={`scene${tall ? " tall" : ""}${town.houses.length > 1 ? " many" : ""}`} aria-label={label}>
+      <section ref={root} className={`scene${tall ? " tall" : ""}${town.houses.length > 1 ? " many" : ""}${town.houses.length === 0 ? " bare" : ""}`} aria-label={label}>
         <div className="moon" aria-hidden="true" />
         <FarTown />
         {(sky.big != null || sky.words || sky.title) && (

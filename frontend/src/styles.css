@@ -40,7 +40,7 @@ h1 { font-size: 1.75rem; }
 h2 { font-size: 1.25rem; }
 h3 { font-size: 1.08rem; }
 main > h1:first-child, main > section:first-child, .scene + h1, .town-key + h1 { margin-top: 0.6rem; }
-main > section.scene { margin: -16px -20px 10px; } /* beats main > section:first-child: the sky starts right under the header, edge to edge */
+main > section.scene:first-child { margin-top: -16px; } /* only the first thing on the page: the sky starts right under the header */
 li > h2:first-child, li > h3:first-child, section > h2:first-child, form > h2:first-child { margin-top: 0; }
 p { margin: 0.5rem 0; }
 .big { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 0.15em; }
@@ -49,10 +49,12 @@ p { margin: 0.5rem 0; }
 /* ---------- the snowy scene: sky, moon, far town, houses, ground, ride, snow ---------- */
 .scene {
   position: relative; overflow: hidden; container-type: inline-size; display: flex; flex-direction: column;
-  margin: -16px -20px 10px; min-height: 200px; padding: 14px 0 64px;
+  margin: 12px -20px 10px; min-height: 200px; padding: 14px 0 64px;
   background: linear-gradient(#0d2152, #2b5fac 58%, #9ccaf0);
 }
 .scene.tall { min-height: 380px; }
+.scene.bare { padding-bottom: 172px; } /* no houses: the far town and the Golghar stay below the big number */
+.sky-n.count { display: block; } /* run complete: "delivered" goes under the big number, not beside it */
 .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
 .moon { position: absolute; right: 30px; top: 22px; width: 42px; height: 42px; border-radius: 50%; background: #fffbe9; box-shadow: 0 0 50px 16px #fff6cf55; }
 .far { position: absolute; left: 0; bottom: 54px; width: 2340px; height: 150px; } /* real shape, repeated sideways, never stretched */

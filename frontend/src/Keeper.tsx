@@ -4,6 +4,7 @@ import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, Sign
 import { LoadLedger } from "./Volunteer";
 import { loadHouse } from "./town";
 import { Go, Scene } from "./Scene";
+import { backgroundRefresh } from "./refresh";
 
 const LOAD_WORDS: Record<KeeperLoad["status"], string> = {
   AVAILABLE: "On the shelf", CLAIMED: "Claimed by a volunteer", IN_TRANSIT: "On the road", CLOSED: "Finished",
@@ -39,18 +40,16 @@ function ReturnCard({ load, onDone }: { load: KeeperLoad; onDone: () => void }) 
   );
 }
 
-export default function Keeper({ name, onSignedOut }: { name: string; onSignedOut: () => void }) {
+export default function Keeper({ name, onSignedOut, roleChanged }: { name: string; onSignedOut: () => void; roleChanged: () => Promise<boolean> }) {
   const [stock, setStock] = useState<StockRow[] | null>(null);
   const [loads, setLoads] = useState<KeeperLoad[]>([]);
   const [problem, setProblem] = useState("");
   const [form, setForm] = useState<"" | "stock" | "load">("");
 
-  const refresh = useCallback(async () => {
-    try {
-      const [s, l] = await Promise.all([getStock(), getMyLoads()]);
-      setStock(s.stock); setLoads(l.loads); setProblem("");
-    } catch (error) { setProblem(problemText(error)); }
-  }, []);
+  const refresh = useCallback(() => backgroundRefresh(async () => {
+    const [s, l] = await Promise.all([getStock(), getMyLoads()]);
+    setStock(s.stock); setLoads(l.loads); setProblem("");
+  }, roleChanged, (error) => setProblem(problemText(error))), [roleChanged]);
   useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
   const done = () => { setForm(""); refresh(); };
   const coming = loads.filter((l) => l.status === "IN_TRANSIT" && l.return_requested && l.unassigned > 0);
