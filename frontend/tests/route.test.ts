@@ -60,3 +60,34 @@ test("the delivery form shows a new quantity at once, but a normal refresh never
   assert.deepEqual(followStop(typing, 5), { text: "5", basis: 5 }); // the stop really changed
   assert.deepEqual(followStop(followStop(typing, 5), 5), { text: "5", basis: 5 });
 });
+
+// ----- Run complete -----
+import { rememberDelivery, runSummary, summaryText } from "../src/route.ts";
+
+const done = (shelter: string, qty: number, delivered: number, status: Stop["status"] = "DELIVERED"): Stop =>
+  ({ ...stop(status, qty), stop_id: `st_${shelter}`, shelter_name: shelter, delivered_qty: delivered });
+
+test("run complete uses the last deliver answer and adds up delivered_qty only", () => {
+  const last = run({ status: "CLOSED", delivered: 20, assigned: 0, stops: [done("Lantern House", 8, 8), done("Asha Night Shelter", 12, 12)] });
+  const saved = rememberDelivery("u_me", last);
+  const summary = runSummary(saved, "u_me", { active: null, past: [] })!;
+  assert.equal(summary.total, 20);
+  assert.equal(summaryText(summary), "8 to Lantern House + 12 to Asha Night Shelter");
+});
+
+test("returned items are named, and part deliveries count only what was handed over", () => {
+  const last = run({ status: "IN_TRANSIT", delivered: 13, assigned: 0, unassigned: 7, return_requested: true,
+    stops: [done("Lantern House", 8, 8), done("Asha Night Shelter", 12, 5), done("Riverside Warm Home", 4, 0, "CANCELLED")] });
+  const saved = rememberDelivery("u_me", last);
+  assert.equal(runSummary(saved, "u_me", { active: null, past: [] }), null, "not complete until the keeper confirms the return");
+  const summary = runSummary(saved, "u_me", { active: null, past: [{ load_id: "ld_a", status: "CLOSED", returned: 7 }] })!;
+  assert.deepEqual([summary.delivered, summary.returned, summary.total], [13, 7, 20]);
+  assert.equal(summaryText(summary), "8 + 5 delivered, 7 returned");
+});
+
+test("run complete is shown only to the volunteer who did the run, and not while the run is still active", () => {
+  const saved = rememberDelivery("u_me", run({ status: "CLOSED", stops: [done("Lantern House", 20, 20)] }));
+  assert.equal(runSummary(saved, "u_other", { active: null, past: [] }), null);
+  assert.equal(runSummary(saved, "u_me", { active: { load_id: "ld_a" }, past: [] }), null);
+  assert.equal(runSummary(null, "u_me", { active: null, past: [] }), null);
+});

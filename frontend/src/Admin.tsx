@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getAudit, getDashboard, getOrgs, reassignLoad, setOrgStatus, setUserStatus, type AuditEntry, type Dashboard, type LedgerLoad, type Org } from "./api";
-import { Choice, Field, Problem, SignOut, problemText, useAction } from "./ui";
+import { Choice, Field, Placeholder, Problem, SignOut, problemText, useAction } from "./ui";
 import { LoadLedger } from "./Volunteer";
 
 const TYPE_WORDS = { shelter: "Shelter", collection_point: "Collection point" };
@@ -104,10 +104,13 @@ export default function Admin({ onSignedOut }: { onSignedOut: () => void }) {
   const others = orgs?.filter((o) => o.status !== "PENDING") ?? [];
 
   return (
-    <main>
+    <main className="wide">
       <h1>Admin</h1>
       <Problem text={problem} />
+      {!board && !problem && <Placeholder cards={1} />}
       {board && <Totals totals={board.totals} />}
+      <div className="columns">
+      <div>
       <h2>Loads on the road ({board?.loads_on_the_road.length ?? 0})</h2>
       {board && board.loads_on_the_road.length === 0 && <p>No load is on the road right now.</p>}
       <ul className="cards">
@@ -126,6 +129,8 @@ export default function Admin({ onSignedOut }: { onSignedOut: () => void }) {
           </li>
         ))}
       </ul>
+      </div>
+      <div>
       <h2>Approvals: waiting for you ({waiting.length})</h2>
       {orgs && waiting.length === 0 && <p>Nobody is waiting. This page updates by itself.</p>}
       <ul className="cards">{waiting.map((o) => <OrgCard key={o.org_id} org={o} onChanged={refresh} />)}</ul>
@@ -133,6 +138,8 @@ export default function Admin({ onSignedOut }: { onSignedOut: () => void }) {
       <ul className="cards">{others.map((o) => <OrgCard key={o.org_id} org={o} onChanged={refresh} />)}</ul>
       <h2>Recent history</h2>
       {history && <History entries={history} />}
+      </div>
+      </div>
       <SignOut onSignedOut={onSignedOut} />
     </main>
   );

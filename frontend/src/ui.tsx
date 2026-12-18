@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { rememberBands, type Band, type BandMemory } from "./strip";
 import { ApiError } from "./api";
 import { announce, errorText, setEnglishOnly, t, urgencyName } from "./text";
 
@@ -50,15 +51,54 @@ export function Problem({ text }: { text: string }) {
   return text ? <p role="alert" className="notice">{text}</p> : null;
 }
 
-/** One bar split into numbers with words next to it, so meaning never depends on colour alone. */
-export function Progress(props: { parts: { label: string; value: number; className: string }[] }) {
-  const total = props.parts.reduce((sum, p) => sum + p.value, 0) || 1;
+/** The blanket strip: one woven band per part, each with its own colour, pattern and number. Parts that are 0 are
+ *  left out. A band too narrow for its number hides it (CSS container query); the legend always has every number,
+ *  in words, so meaning never depends on colour alone. Animations: see rememberBands in strip.ts. */
+export function Strip({ bands, label = t("ledger.label") }: { bands: Band[]; label?: string }) {
+  const memory = useRef<BandMemory | null>(null);
+  memory.current = rememberBands(memory.current, bands);
+  const { entered, filled } = memory.current;
+  if (bands.length === 0) return null;
   return (
-    <div>
-      <div className="bar" aria-hidden="true">
-        {props.parts.filter((p) => p.value > 0).map((p) => <span key={p.label} className={p.className} style={{ width: `${(100 * p.value) / total}%` }} />)}
+    <figure className="strip-wrap" aria-label={label}>
+      <div className="strip" aria-hidden="true">
+        {bands.map((b) => (
+          <span key={b.key} className={`band k-${b.kind}${entered.has(b.key) ? " enter" : ""}${filled.has(b.key) ? " fill" : ""}`} style={{ flexGrow: b.value }}>
+            <b>{b.value}</b>
+          </span>
+        ))}
       </div>
-      <p className="legend">{props.parts.map((p) => `${p.label} ${p.value}`).join(" · ")}</p>
+      <ul className="legend">
+        {bands.map((b) => <li key={b.key}><i className={`swatch k-${b.kind}`} aria-hidden="true" /><strong>{b.value}</strong> {b.label}</li>)}
+      </ul>
+    </figure>
+  );
+}
+
+/** Sign-in: what the app does in one sentence, and an example strip. Shared by the Cognito and the local sign-in. */
+export function Welcome() {
+  const example: Band[] = [
+    { key: "a", kind: "done", value: 8, label: `Lantern House: ${t("ledger.delivered")}` },
+    { key: "b", kind: "moving", value: 12, label: `Asha Night Shelter: ${t("ledger.onTheWay")}` },
+  ];
+  return (
+    <section className="welcome" aria-labelledby="welcome-title">
+      <h1 id="welcome-title">{t("welcome.title")}</h1>
+      <p>{t("welcome.text")}</p>
+      <div className="sample">
+        <Strip bands={example} label={t("welcome.example")} />
+        <p className="caption">{t("welcome.example")}</p>
+      </div>
+    </section>
+  );
+}
+
+/** Grey cards while the first answer is on its way. They have the size of a real card, so nothing jumps. */
+export function Placeholder({ cards = 2 }: { cards?: number }) {
+  return (
+    <div className="placeholders" role="status">
+      <span className="sr-only">{t("app.loading")}</span>
+      {Array.from({ length: cards }, (_, i) => <div key={i} className="placeholder" aria-hidden="true"><span /><span /><span /></div>)}
     </div>
   );
 }

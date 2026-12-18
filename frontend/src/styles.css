@@ -1,85 +1,234 @@
-:root { font-family: system-ui, sans-serif; color: #1a1a1a; background: #f6f4ef; font-size: 18px; }
+/* Blanket Run: warm, calm, made for a cold night in Patna.
+   Deep night blue, marigold as the one accent (only ever a fill, with dark text on it), a clean light background.
+   Contrast: every text colour below is at least 4.5:1 on the background it sits on. */
+:root {
+  --night: #14233f;        /* header, delivered band, main text on light: 15:1 on --bg */
+  --night-2: #263b63;
+  --ink: #1b2333;
+  --muted: #4b5568;        /* 6.9:1 on --bg */
+  --bg: #f7f4ee;
+  --surface: #ffffff;
+  --line: #ddd5c6;
+  --marigold: #f2a516;     /* fills only, with --night text on it (7.9:1) */
+  --marigold-soft: #fdf0d3;
+  --danger: #9b1c1c;
+  --radius: 14px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  font-family: "Mukta", system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
 * { box-sizing: border-box; }
 body { margin: 0; }
-header { background: #7a2e12; color: #fff; padding: 14px 16px; }
-main { max-width: 480px; margin: 0 auto; padding: 16px; min-height: 70vh; }
-h1 { font-size: 1.4rem; }
-h2 { font-size: 1.1rem; }
-form { display: grid; gap: 14px; }
-.field { display: grid; gap: 4px; font-weight: 600; }
-.field input { font: inherit; padding: 12px; min-height: 48px; border: 2px solid #555; border-radius: 8px; }
-.field small { font-weight: 400; color: #444; }
-button { font: inherit; min-height: 48px; border-radius: 8px; cursor: pointer; }
-button.primary { background: #7a2e12; color: #fff; border: 0; font-weight: 700; }
-button:disabled { opacity: 0.6; }
-button.link { display: block; background: none; border: 0; color: #7a2e12; text-decoration: underline; padding: 8px 0; margin: 4px 0; text-align: start; line-height: 1.5; }
-button:focus-visible, input:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
-.notice { background: #fff3cd; border: 2px solid #8a6d00; padding: 10px 12px; border-radius: 8px; }
-.loads { list-style: none; padding: 0; display: grid; gap: 12px; }
-.loads li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 14px; }
-.loads p { margin: 4px 0; }
-footer { text-align: center; padding: 16px; font-size: 0.85rem; color: #444; }
-h3 { font-size: 1.05rem; }
-select { font: inherit; padding: 12px; min-height: 48px; border: 2px solid #555; border-radius: 8px; background: #fff; }
-select:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
-main > button:not(.link), form > button { width: 100%; margin-top: 8px; }
-button:not(.primary):not(.link) { background: #fff; border: 2px solid #7a2e12; color: #7a2e12; font-weight: 600; padding: 0 14px; }
-button.danger { background: #7a1212; color: #fff; border: 2px solid #7a1212; font-weight: 700; }
-.cards { list-style: none; padding: 0; display: grid; gap: 12px; }
-.cards li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 14px; }
-.cards p { margin: 4px 0; }
-.row { display: grid; gap: 8px; margin-top: 8px; }
-.bar { display: flex; height: 18px; border: 2px solid #333; border-radius: 6px; overflow: hidden; background: #fff; margin: 8px 0 4px; }
-.bar .done { background: #1e6b2e; }
-.bar .moving { background: repeating-linear-gradient(45deg, #1a5fb4 0 6px, #7aa7e0 6px 12px); }
-.bar .open { background: repeating-linear-gradient(-45deg, #fff 0 5px, #bbb 5px 10px); }
-.bar .back { background: #8a6d00; }
-.legend { font-size: 0.9rem; color: #333; margin: 0 !important; }
-.stops { list-style: none; padding: 0; display: grid; gap: 10px; }
-.stops li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 12px 14px; }
-.stops li.next { border-color: #7a2e12; border-width: 3px; }
-.stops p { margin: 4px 0; }
-section.cards { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
-section.cards p { margin: 4px 0; }
-.cards li > button { width: 100%; margin-top: 8px; }
 
-/* Stage 5: the "Your route changed" card */
-.route-card { background: #fff; border: 4px solid #7a2e12; border-radius: 12px; padding: 14px; margin: 12px 0; }
+/* ---------- header and page ---------- */
+header { background: var(--night); color: #fff; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 1.15rem; letter-spacing: 0.01em; }
+.logo { flex: none; }
+main { max-width: 520px; margin: 0 auto; padding: 16px 16px 24px; min-height: 70vh; overflow-wrap: anywhere; }
+main.wide { max-width: 1120px; }
+footer { text-align: center; padding: 18px 16px 24px; font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+
+h1, h2, h3 { color: var(--night); line-height: 1.2; margin: 1.5rem 0 0.5rem; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1.05rem; }
+main > h1:first-child, main > section:first-child { margin-top: 0.5rem; }
+li > h2:first-child, li > h3:first-child, section > h2:first-child, form > h2:first-child { margin-top: 0; }
+p { margin: 0.5rem 0; }
+.big { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--night); font-variant-numeric: tabular-nums; margin-right: 0.15em; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- forms and buttons ---------- */
+form { display: grid; gap: 14px; }
+.field { display: grid; gap: 4px; font-weight: 700; color: var(--night); }
+.field small { font-weight: 400; color: var(--muted); }
+.field input, select {
+  font: inherit; font-weight: 400; color: var(--ink); width: 100%; max-width: 100%; min-height: 50px; padding: 10px 12px;
+  border: 2px solid #6b7280; border-radius: 10px; background: var(--surface);
+}
+button {
+  font: inherit; font-weight: 700; min-height: 50px; max-width: 100%; padding: 8px 16px; border-radius: 12px; cursor: pointer;
+  white-space: normal; line-height: 1.25; background: var(--surface); color: var(--night); border: 2px solid var(--night);
+  transition: transform 90ms var(--ease), background-color 120ms;
+}
+button:active:not(:disabled) { transform: scale(0.97); }  /* press feedback */
+button.primary { background: var(--marigold); color: var(--night); border-color: var(--night); box-shadow: 0 3px 0 var(--night); }
+button.primary:active:not(:disabled) { transform: translateY(2px) scale(0.99); box-shadow: 0 1px 0 var(--night); }
+button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+button:disabled { opacity: 0.6; cursor: default; }
+button.link {
+  display: block; background: none; border: 0; box-shadow: none; color: var(--night); text-decoration: underline; text-underline-offset: 3px;
+  font-weight: 400; min-height: 44px; padding: 8px 0; margin: 4px 0; text-align: start;
+}
+:focus-visible { outline: 3px solid var(--night); outline-offset: 3px; }
+header :focus-visible { outline-color: var(--marigold); }
+header button.lang { background: transparent; color: #fff; border: 2px solid rgba(255, 255, 255, 0.85); min-width: 48px; min-height: 44px; padding: 4px 14px; }
+main > button:not(.link), form > button { width: 100%; margin-top: 8px; }
+.row { display: grid; gap: 8px; margin-top: 8px; }
+
+.notice { background: var(--marigold-soft); color: var(--ink); border: 0; border-left: 6px solid var(--marigold); padding: 10px 14px; border-radius: 10px; }
+
+/* ---------- cards ---------- */
+.cards, .stops, .offers, .history { list-style: none; padding: 0; display: grid; gap: 12px; margin: 0.5rem 0 0; }
+.cards > li, section.cards {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 0;
+  box-shadow: 0 1px 0 rgba(20, 35, 63, 0.04), 0 6px 18px -12px rgba(20, 35, 63, 0.25);
+}
+section.cards { margin-bottom: 12px; }
+.cards > li > button, .route-card button { width: 100%; margin-top: 10px; }
+.cards.people > li { padding: 8px; }
+.cards.people button { width: 100%; text-align: start; }
+.cards.stock > li { display: flex; align-items: baseline; gap: 6px; }
+
+/* Load card: big quantity, from, to, distance, urgency */
+.load-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.load-top h2 { margin: 0; font-size: 1.1rem; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+.load-top .big { font-size: 2.4rem; }
+.urgency { flex: none; font-size: 0.85rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 2px solid var(--night); color: var(--night); white-space: nowrap; }
+.urgency.u-tonight { background: var(--marigold); }
+.urgency.u-later { border-color: var(--muted); color: var(--muted); }
+.trip { margin: 12px 0 0; display: grid; gap: 0; position: relative; padding-left: 22px; }
+.trip::before { content: ""; position: absolute; left: 6px; top: 12px; bottom: 12px; border-left: 2px dashed #8a93a5; }
+.trip div { position: relative; padding: 2px 0; }
+.trip div::before { content: ""; position: absolute; left: -22px; top: 9px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 3px solid var(--night); }
+.trip div + div::before { background: var(--night); }
+.trip dt { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.trip dd { margin: 0; font-weight: 700; color: var(--night); }
+.trip .km { font-weight: 400; color: var(--muted); white-space: nowrap; }
+
+/* ---------- the blanket strip (load ledger) ---------- */
+.strip-wrap { margin: 10px 0 4px; }
+.run-head > p { margin-bottom: 0; }
+.strip { display: flex; height: 46px; padding: 0 10px; position: relative; }
+/* fringe at both ends, like the edge of a woven blanket */
+.strip::before, .strip::after {
+  content: ""; position: absolute; top: 6px; bottom: 6px; width: 10px;
+  background: repeating-linear-gradient(180deg, var(--night) 0 2px, transparent 2px 5px);
+}
+.strip::before { left: 0; }
+.strip::after { right: 0; }
+.band {
+  flex: 0 1 0; min-width: 0; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  container-type: inline-size; border-top: 3px solid var(--night); border-bottom: 3px solid var(--night);
+  transition: flex-grow 420ms var(--ease);
+}
+.band:first-child { border-left: 3px solid var(--night); border-radius: 8px 0 0 8px; }
+.band:last-child { border-right: 3px solid var(--night); border-radius: 0 8px 8px 0; }
+.band + .band { box-shadow: inset 3px 0 0 var(--bg); } /* a stitched seam between bands */
+.band b { position: relative; z-index: 1; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+@container (max-width: 34px) { .band b { visibility: hidden; } } /* too narrow: the number is only in the legend */
+
+/* each kind: its own colour and its own weave */
+.k-done { background: var(--night) repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 2px, transparent 2px 7px); color: #fff; }
+.k-moving { background: var(--marigold) repeating-linear-gradient(45deg, rgba(20, 35, 63, 0.14) 0 3px, transparent 3px 9px); color: var(--night); }
+.k-offered { background: #fbe4b4 radial-gradient(rgba(20, 35, 63, 0.3) 1.2px, transparent 1.8px) 0 0 / 8px 8px; color: var(--night); }
+.k-open {
+  background: #ebe5d8 linear-gradient(90deg, rgba(20, 35, 63, 0.1) 50%, transparent 50%) 0 0 / 12px 12px;
+  color: var(--night);
+}
+.k-open::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(20, 35, 63, 0.08) 50%, transparent 50%) 0 0 / 12px 12px; }
+.k-back { background: #4c5d86 repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.16) 0 3px, transparent 3px 8px); color: #fff; }
+
+.legend { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.92rem; color: var(--ink); }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.swatch { display: inline-block; position: relative; overflow: hidden; width: 18px; height: 18px; border-radius: 5px; border: 2px solid var(--night); flex: none; }
+
+/* ---------- sign-in welcome ---------- */
+.welcome {
+  background: var(--night); color: #fff; border-radius: 18px; padding: 22px 18px 18px; margin: 0.5rem 0 1rem; position: relative; overflow: hidden;
+  background-image: radial-gradient(1.5px 1.5px at 18% 22%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1px 1px at 72% 14%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1.5px 1.5px at 88% 38%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1px 1px at 40% 8%, rgba(255, 255, 255, 0.6), transparent);
+}
+.welcome h1 { color: #fff; margin: 0 0 8px; font-size: 1.65rem; }
+.welcome > p { color: #e6eaf2; margin: 0 0 14px; }
+.sample { background: var(--bg); color: var(--ink); border-radius: 12px; padding: 4px 12px 8px; }
+.caption { font-size: 0.85rem; color: var(--muted); margin: 4px 0 0; }
+
+/* ---------- My run: a vertical route line ---------- */
+.run-head h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+.route { list-style: none; padding: 0; margin: 0.5rem 0 0; position: relative; }
+.route > li { position: relative; padding: 0 0 14px 44px; }
+.route > li::before { content: ""; position: absolute; left: 15px; top: 34px; bottom: -2px; width: 4px; border-radius: 2px; background: #c5bfb2; }
+.route > li:last-child::before { display: none; }
+.route > li.passed::before { background: var(--night); }
+.node {
+  position: absolute; left: 0; top: 10px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface); border: 3px solid var(--night); color: var(--night); font-weight: 700; font-size: 0.95rem;
+}
+.passed > .node { background: var(--night); }
+.passed > .node::after { content: ""; width: 7px; height: 13px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
+.next > .node { background: var(--marigold); box-shadow: 0 0 0 5px var(--marigold-soft); }
+.offered > .node { border-style: dashed; }
+.stop-body { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.passed .stop-body { background: transparent; border-color: transparent; padding-top: 14px; padding-bottom: 6px; }
+.next .stop-body { border: 3px solid var(--night); box-shadow: 0 10px 24px -14px rgba(20, 35, 63, 0.5); }
+.stop-body p { margin: 4px 0; }
+.stop-body > button { width: 100%; margin-top: 10px; }
+.eyebrow { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 !important; }
+.next-tag { display: block; width: fit-content; background: var(--marigold); color: var(--night); font-weight: 700; font-size: 0.8rem; padding: 1px 10px; border-radius: 999px; margin: 0 0 6px !important; }
+.qty-inline { font-weight: 700; color: var(--night); }
+
+/* ---------- "Your route changed" and "Run complete" ---------- */
+.route-card { background: var(--surface); border: 3px solid var(--night); border-top: 10px solid var(--marigold); border-radius: var(--radius); padding: 14px 16px; margin: 12px 0; }
 .route-card h2 { margin-top: 0; }
 .route-card p { margin: 6px 0; }
-.offers { list-style: none; padding: 0; display: grid; gap: 12px; }
-.offers li { border-top: 2px solid #ccc; padding-top: 10px; }
-.route-card button, .stops li > button, .stops .row > button { width: 100%; margin-top: 8px; }
+.offers li { border-top: 2px solid var(--line); padding-top: 10px; }
+.done-card { background: var(--night); color: #fff; border-radius: 18px; padding: 18px; margin: 0.5rem 0 1rem; }
+.done-card h2 { color: #fff; margin: 0 0 6px; }
+.done-card p { color: #e6eaf2; }
+.done-sum { font-size: 1.35rem; font-weight: 700; color: #fff !important; line-height: 1.35; }
+.done-card button { width: 100%; margin-top: 8px; background: var(--marigold); color: var(--night); border-color: var(--marigold); }
+.done-card :focus-visible { outline-color: var(--marigold); }
+@property --n { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.count { --n: var(--to); counter-reset: n var(--n); display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; color: var(--marigold); font-size: 1.6em; }
+.count::after { content: counter(n); }
 
-/* Stage 6: polish. One rule for space: every heading has clear room above it (never touching a button) and a little below. */
-h1, h2, h3 { margin: 1.5rem 0 0.5rem; line-height: 1.25; }
-main > h1:first-child { margin-top: 0.5rem; }
-li > h2:first-child, li > h3:first-child, section > h2:first-child, form > h2:first-child { margin-top: 0; }
-main { overflow-wrap: anywhere; }
-p { margin: 0.5rem 0; }
-.cards, .stops, .offers { margin: 0.5rem 0 0; }
-.cards li, .stops li, section.cards { margin: 0; }
-button { max-width: 100%; white-space: normal; line-height: 1.25; padding-top: 8px; padding-bottom: 8px; }
-.field input, select { width: 100%; max-width: 100%; }
-
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.logo { flex: none; }
-header button.lang:not(.primary):not(.link) { background: transparent; color: #fff; border: 2px solid #fff; font-weight: 700; padding: 0 12px; min-width: 48px; }
-header button.lang:focus-visible { outline-color: #fff; }
-footer { overflow-wrap: anywhere; }
-
-/* Admin */
+/* ---------- admin ---------- */
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0.5rem 0; }
-.totals div { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 10px 6px; text-align: center; min-width: 0; }
-.totals dt { font-size: 0.8rem; color: #333; overflow-wrap: anywhere; }
-.totals dd { margin: 4px 0 0; font-size: 1.6rem; font-weight: 700; }
-.history { list-style: none; padding: 0; display: grid; gap: 8px; margin: 0.5rem 0; }
-.history li { background: #fff; border: 2px solid #ccc; border-radius: 10px; padding: 10px 12px; }
-.history small { display: block; color: #333; margin-top: 2px; }
-
-@media (max-width: 400px) {
-  :root { font-size: 17px; }
-  main { padding: 12px; }
-  .legend { font-size: 0.85rem; }
+.totals div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 6px; text-align: center; min-width: 0; }
+.totals div:first-child { background: var(--night); border-color: var(--night); }
+.totals div:first-child dt, .totals div:first-child dd { color: #fff; }
+.totals dt { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
+.totals dd { margin: 4px 0 0; font-size: 1.8rem; font-weight: 700; color: var(--night); }
+.history li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.history small { display: block; color: var(--muted); margin-top: 2px; }
+@media (min-width: 960px) {
+  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  main.wide .totals dd { font-size: 2.2rem; }
 }
+
+/* ---------- loading placeholders ---------- */
+.placeholders { display: grid; gap: 12px; margin-top: 0.5rem; }
+.placeholder { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; height: 168px; display: grid; gap: 12px; align-content: start; }
+.placeholder span { display: block; height: 16px; border-radius: 8px; background: #ebe6dc; }
+.placeholder span:first-child { width: 45%; height: 30px; }
+.placeholder span:nth-child(2) { width: 80%; }
+.placeholder span:nth-child(3) { width: 60%; }
+
+/* ---------- animations: CSS only, all under 500 ms, and each one runs only when its value really changes ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* 1. a new band grows in: the strip splits from 20 into 8 and 12 */
+  .band.enter { animation: band-in 450ms var(--ease) both; }
+  /* 2. "Your route changed" slides in once */
+  .route-card.slide-in { animation: slide-in 380ms var(--ease) both; }
+  /* 3. a band fills when its delivery is saved */
+  .band.fill::before { content: ""; position: absolute; inset: 0; background: inherit; transform-origin: left; animation: fill 450ms var(--ease) both; }
+  /* 4. the total counts up on "Run complete" */
+  .count.counting { animation: count-up 480ms ease-out both; }
+  /* 5. placeholders breathe gently while loading (press feedback is the button transition above) */
+  .placeholder span { animation: breathe 480ms ease-in-out infinite alternate; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+@keyframes band-in { from { flex-grow: 0; opacity: 0.4; } }
+@keyframes slide-in { from { transform: translateY(-14px); opacity: 0; } }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes count-up { from { --n: 0; } }
+@keyframes breathe { to { opacity: 0.55; } }

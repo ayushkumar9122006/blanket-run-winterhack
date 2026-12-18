@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError, acceptStop, claimLoad, deliverStop, getLoads, getMyRuns, getNotices, holdLoad, pickupLoad, rejectStop, releaseLoad, returnLoad,
   type Load, type MyRuns, type Notice, type Profile, type Run, type Stop,
 } from "./api";
-import { changeText, followStop, latestChange, openOffers, routeState, secondsLeft, startQty, timeLeftText } from "./route";
-import { Confirm, Field, Problem, Progress, SignOut, problemText, useAction, useNow } from "./ui";
+import {
+  changeText, followStop, latestChange, openOffers, rememberDelivery, routeState, runSummary, secondsLeft, startQty, summaryText, timeLeftText,
+  type FinishedRun, type RunSummary,
+} from "./route";
+import { runBands, type Band, type BandWords } from "./strip";
+import { Confirm, Field, Placeholder, Problem, SignOut, Strip, problemText, useAction, useNow } from "./ui";
 import { itemName as itemWord, sizeName, stopStatus, t, timeLeftWords, urgencyName } from "./text";
 
 const itemName = (item: string, size: string) => `${itemWord(item)}, ${sizeName(size)}`;
@@ -13,26 +17,32 @@ const changeWords = {
   reduced: (shelter: string, now: number, was: number) => t("vol.change.reduced", { shelter, now, was }),
 };
 
-/** The load ledger: one bar split into delivered, on the way, not assigned and returned, with numbers.
+const bandWords = (claimed: boolean): BandWords => ({
+  delivered: t("ledger.delivered"), moving: claimed ? t("ledger.promised") : t("ledger.onTheWay"), offered: t("ledger.offered"),
+  notAssigned: t("ledger.notAssigned"), returned: t("ledger.returned"),
+});
+
+/** The load ledger as a blanket strip: delivered, on the way, not assigned and returned, with numbers.
+ *  With stops (My run) every stop is its own band, so a split from 20 into 8 and 12 shows as two bands.
  *  Before pickup nothing is on the way yet: those items are only promised. (A label only; the server's numbers are the same.) */
-export function LoadLedger({ load }: { load: Pick<Run, "delivered" | "assigned" | "unassigned" | "returned" | "status"> }) {
-  return (
-    <Progress parts={[
-      { label: t("ledger.delivered"), value: load.delivered, className: "done" },
-      { label: load.status === "CLAIMED" ? t("ledger.promised") : t("ledger.onTheWay"), value: load.assigned, className: "moving" },
-      { label: t("ledger.notAssigned"), value: load.unassigned, className: "open" },
-      { label: t("ledger.returned"), value: load.returned, className: "back" },
-    ]} />
-  );
+export function LoadLedger({ load }: { load: Pick<Run, "delivered" | "assigned" | "unassigned" | "returned" | "status"> & { stops?: Stop[] } }) {
+  const words = bandWords(load.status === "CLAIMED");
+  const bands: Band[] = load.stops ? runBands({ ...load, stops: load.stops }, words) : ([
+    { key: "done", kind: "done", value: load.delivered, label: words.delivered },
+    { key: "moving", kind: "moving", value: load.assigned, label: words.moving },
+    { key: "open", kind: "open", value: load.unassigned, label: words.notAssigned },
+    { key: "back", kind: "back", value: load.returned, label: words.returned },
+  ] as Band[]).filter((b) => b.value > 0);
+  return <Strip bands={bands} />;
 }
 
-function DeliverForm({ stop, onDone }: { stop: Stop; onDone: () => void }) {
+function DeliverForm({ stop, onDelivered, onDone }: { stop: Stop; onDelivered: (run: Run) => void; onDone: () => void }) {
   const [form, setForm] = useState(startQty(stop.qty));
   const current = followStop(form, stop.qty); // a new quantity shows at once; an unchanged one never overwrites typing
   if (current !== form) setForm(current);
   const { busy, problem, run } = useAction();
   return (
-    <form onSubmit={(e) => { e.preventDefault(); run(() => deliverStop(stop.stop_id, Number(current.text))).finally(onDone); }}>
+    <form onSubmit={(e) => { e.preventDefault(); run(async () => onDelivered(await deliverStop(stop.stop_id, Number(current.text)))).finally(onDone); }}>
       <Field label={t("vol.deliverQuestion", { shelter: stop.shelter_name })} type="number" value={current.text}
         onChange={(text) => setForm({ ...current, text })}
         hint={t("vol.deliverHint", { qty: stop.qty })} />
@@ -85,13 +95,16 @@ function NoShelter({ run, onChanged }: { run: Run; onChanged: () => void }) {
 function RouteCard({ run, notices, onChanged }: { run: Run; notices: Notice[]; onChanged: () => void }) {
   const now = useNow();
   const state = routeState(run, now);
+  // Slide in only when the card appears while the volunteer is looking, never when the page opens with it already there.
+  const shownAtStart = useRef<boolean | null>(null);
+  if (shownAtStart.current === null || state.kind === "none") shownAtStart.current = state.kind !== "none";
   if (state.kind === "none") return null;
   const change = changeText(latestChange(notices, run.load_id), changeWords);
   const unit = itemWord(run.item);
   const title = state.kind === "return" ? t("vol.routeTitle.return")
     : (change || state.kind === "offers") ? t("vol.routeTitle.changed") : t("vol.routeTitle.nothing");
   return (
-    <section className="route-card" aria-labelledby="route-title">
+    <section className={`route-card${shownAtStart.current ? "" : " slide-in"}`} aria-labelledby="route-title">
       <h2 id="route-title">{title}</h2>
       {change && <p><strong>{change}</strong></p>}
       {state.kind !== "return" && state.unassigned > 0 && <p>{t("vol.noShelterYet", { qty: state.unassigned, unit })}</p>}
@@ -104,44 +117,61 @@ function RouteCard({ run, notices, onChanged }: { run: Run; notices: Notice[]; o
   );
 }
 
-function MyRun({ run, notices, onChanged }: { run: Run; notices: Notice[]; onChanged: () => void }) {
+function MyRun({ run, notices, onChanged, onDelivered }: { run: Run; notices: Notice[]; onChanged: () => void; onDelivered: (run: Run) => void }) {
   const [sure, setSure] = useState(false);
   const { busy, problem, run: act } = useAction();
   const cannot = useAction();
   const stops = run.stops.filter((s) => s.status !== "CANCELLED");
   const next = run.status === "IN_TRANSIT" ? stops.find((s) => s.status === "CONFIRMED") : undefined;
+  const claimed = run.status === "CLAIMED";
 
   return (
     <>
       <h1>{t("vol.myRun")}</h1>
       <RouteCard run={run} notices={notices} onChanged={onChanged} />
-      <section className="cards">
-        <h2>{run.size} {itemName(run.item, run.size_label)}</h2>
-        <p>{run.status === "CLAIMED" ? t("vol.pickUpAt", { point: run.point_name }) : t("vol.haveWithYou")}</p>
+      <section className="cards run-head">
+        <h2><span className="big">{run.size}</span> {itemName(run.item, run.size_label)}</h2>
+        <p>{claimed ? t("vol.pickUpAt", { point: run.point_name }) : t("vol.haveWithYou")}</p>
         <LoadLedger load={run} />
       </section>
       <h2>{t("vol.stopsInOrder")}</h2>
-      <ol className="stops">
-        {stops.map((stop, i) => (
-          <li key={stop.stop_id} className={stop === next ? "next" : undefined}>
-            <strong>{i + 1}. {stop.shelter_name}</strong>, {stop.area}
-            <p>{stop.status === "DELIVERED" ? t("vol.handed", { done: stop.delivered_qty, qty: stop.qty }) : stop.qty} · {stopStatus(stop.status)}</p>
-            {stop === next && <DeliverForm stop={stop} onDone={onChanged} />}
-            {run.status === "IN_TRANSIT" && stop.status === "CONFIRMED" && (
+      <ol className="route">
+        <li className={claimed ? "next" : "passed"}>
+          <span className="node" aria-hidden="true" />
+          <div className="stop-body">
+            {claimed && <p className="next-tag">{t("vol.next")}</p>}
+            <p className="eyebrow">{t("card.from")}</p>
+            <strong>{run.point_name}</strong>
+            {claimed && (
               <>
-                <Problem text={cannot.problem} />
-                <Confirm label={t("vol.cantDeliver")} question={t("vol.cantDeliverQuestion", { qty: stop.qty, unit: itemWord(run.item), shelter: stop.shelter_name })}
-                  yes={t("vol.cantDeliverYes")} keep={t("vol.keepStop")} busy={cannot.busy} onYes={() => cannot.run(() => rejectStop(stop.stop_id)).finally(onChanged)} />
+                <Problem text={problem} />
+                <button className="primary" disabled={busy} onClick={() => act(() => pickupLoad(run.load_id)).finally(onChanged)}>{busy ? t("app.wait") : t("vol.pickedUp")}</button>
               </>
             )}
+          </div>
+        </li>
+        {stops.map((stop, i) => (
+          <li key={stop.stop_id} className={stop === next ? "next" : stop.status === "DELIVERED" ? "passed" : stop.status === "PROPOSED" ? "offered" : undefined}>
+            <span className="node" aria-hidden="true">{stop.status === "DELIVERED" ? "" : i + 1}</span>
+            <div className="stop-body">
+              {stop === next && <p className="next-tag">{t("vol.next")}</p>}
+              <strong>{stop.shelter_name}</strong>, {stop.area}
+              <p><span className="qty-inline">{stop.status === "DELIVERED" ? t("vol.handed", { done: stop.delivered_qty, qty: stop.qty }) : stop.qty}</span> · {stopStatus(stop.status)}</p>
+              {stop === next && <DeliverForm stop={stop} onDelivered={onDelivered} onDone={onChanged} />}
+              {run.status === "IN_TRANSIT" && stop.status === "CONFIRMED" && (
+                <>
+                  <Problem text={cannot.problem} />
+                  <Confirm label={t("vol.cantDeliver")} question={t("vol.cantDeliverQuestion", { qty: stop.qty, unit: itemWord(run.item), shelter: stop.shelter_name })}
+                    yes={t("vol.cantDeliverYes")} keep={t("vol.keepStop")} busy={cannot.busy} onYes={() => cannot.run(() => rejectStop(stop.stop_id)).finally(onChanged)} />
+                </>
+              )}
+            </div>
           </li>
         ))}
       </ol>
       {stops.length === 0 && <p>{t("vol.noStops")}</p>}
-      <Problem text={problem} />
-      {run.status === "CLAIMED" && (
+      {claimed && (
         <>
-          <button className="primary" disabled={busy} onClick={() => act(() => pickupLoad(run.load_id)).finally(onChanged)}>{busy ? t("app.wait") : t("vol.pickedUp")}</button>
           {!sure && <button onClick={() => setSure(true)}>{t("vol.release")}</button>}
           {sure && (
             <div className="row">
@@ -156,13 +186,47 @@ function MyRun({ run, notices, onChanged }: { run: Run; notices: Notice[]; onCha
   );
 }
 
+// "Run complete" is kept for this browser tab until the volunteer closes it or signs out.
+const FINISHED = "blanket-run-finished";
+const COUNTED = "blanket-run-finished-counted"; // the total counted up once already: a page reload does not count again
+function savedFinish(): FinishedRun | null {
+  try { return JSON.parse(sessionStorage.getItem(FINISHED) ?? "null"); } catch { return null; }
+}
+export function forgetFinishedRun() {
+  sessionStorage.removeItem(FINISHED);
+  sessionStorage.removeItem(COUNTED);
+}
+
+function RunComplete({ summary, onClose }: { summary: RunSummary; onClose: () => void }) {
+  const [countUp] = useState(() => sessionStorage.getItem(COUNTED) !== summary.load_id);
+  useEffect(() => { sessionStorage.setItem(COUNTED, summary.load_id); }, [summary.load_id]);
+  const text = summaryText(summary, {
+    to: (qty, shelter) => t("done.to", { qty, shelter }), delivered: t("done.delivered"), returned: (qty) => t("done.returned", { qty }),
+  });
+  return (
+    <section className="done-card" aria-labelledby="done-title">
+      <h2 id="done-title">{t("done.title")}</h2>
+      <p className="done-sum">
+        <span className="sr-only">{text} = {summary.total}</span>
+        <span aria-hidden="true">{text} = <span className={`count${countUp ? " counting" : ""}`} style={{ "--to": summary.total } as React.CSSProperties} /></span>
+      </p>
+      <p>{t("done.thanks")}</p>
+      <button onClick={onClose}>{t("done.dismiss")}</button>
+    </section>
+  );
+}
+
 function LoadCard({ load, busy, onClaim }: { load: Load; busy: boolean; onClaim: () => void }) {
   return (
-    <li>
-      <h2>{load.match_qty} {itemName(load.item, load.size_label)}</h2>
-      <p>{t("vol.pickUp", { point: load.point_name })}</p>
-      <p>{t("vol.deliverTo", { shelter: load.shelter_name, km: load.distance_km })}</p>
-      <p><strong>{urgencyName(load.needed_by)}</strong></p>
+    <li className="load-card">
+      <div className="load-top">
+        <h2><span className="big">{load.match_qty}</span> {itemName(load.item, load.size_label)}</h2>
+        <span className={`urgency u-${load.needed_by}`}>{urgencyName(load.needed_by)}</span>
+      </div>
+      <dl className="trip">
+        <div><dt>{t("card.from")}</dt><dd>{load.point_name}</dd></div>
+        <div><dt>{t("card.to")}</dt><dd>{load.shelter_name} <span className="km">· {t("card.km", { km: load.distance_km })}</span></dd></div>
+      </dl>
       <button className="primary" disabled={busy} onClick={onClaim}>{busy ? t("app.wait") : t("vol.claim", { qty: load.match_qty })}</button>
     </li>
   );
@@ -175,6 +239,13 @@ export default function Volunteer({ profile, onApply, onSignedOut }: { profile: 
   const [problem, setProblem] = useState("");
   const [claiming, setClaiming] = useState("");
   const claim = useAction();
+  const [finished, setFinished] = useState(savedFinish);
+  const delivered = (run: Run) => { // the answer of the deliver call, which already counts this stop
+    const kept = rememberDelivery(profile.ref, run);
+    sessionStorage.setItem(FINISHED, JSON.stringify(kept));
+    setFinished(kept);
+  };
+  const closeSummary = () => { forgetFinishedRun(); setFinished(null); };
 
   const refresh = useCallback(async () => {
     try {
@@ -196,13 +267,16 @@ export default function Volunteer({ profile, onApply, onSignedOut }: { profile: 
 
   const org = profile.org;
   const active = runs?.active ?? null;
+  const summary = runs && !active ? runSummary(finished, profile.ref, runs) : null;
   return (
     <main>
       {org?.status === "PENDING" && <p className="notice">{t("vol.pending", { org: org.name })}</p>}
       {org?.status === "REJECTED" && <p className="notice">{t("vol.rejected", { org: org.name })}</p>}
       <Problem text={problem} />
-      {active && <MyRun run={active} notices={notices} onChanged={refresh} />}
-      {!active && (
+      {!runs && !problem && <Placeholder />}
+      {active && <MyRun run={active} notices={notices} onChanged={refresh} onDelivered={delivered} />}
+      {summary && <RunComplete summary={summary} onClose={closeSummary} />}
+      {runs && !active && (
         <>
           <h1>{t("vol.loadsNear")}</h1>
           <Problem text={taken ? t("vol.justTaken") : claim.problem} />

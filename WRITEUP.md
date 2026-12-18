@@ -16,6 +16,7 @@
 | Vite, @vitejs/plugin-react | MIT | Frontend build |
 | TypeScript | Apache-2.0 | Frontend |
 | amazon-cognito-identity-js (6.x) | Apache-2.0 | Sign-in from the browser |
+| @fontsource/mukta (Mukta by Ek Type) | SIL Open Font License 1.1 | The font, for English and Hindi. Self-hosted: two weights, Latin and Devanagari, served from our own site |
 | AWS SAM CLI, AWS CLI | Apache-2.0 | Deploying the stack (tools, not shipped) |
 | DynamoDB Local (Docker image, or the jar run with Java) | AWS terms (to be confirmed in Stage 8), local use only, not shipped | Concurrency tests and `scripts/local.py` |
 | Python standard library `http.server` | PSF | The local server in `scripts/local.py` (no web framework) |

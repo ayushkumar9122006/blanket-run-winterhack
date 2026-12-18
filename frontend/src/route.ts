@@ -58,3 +58,35 @@ export const startQty = (stopQty: number): QtyForm => ({ text: String(stopQty), 
 export function followStop(form: QtyForm, stopQty: number): QtyForm {
   return form.basis === stopQty ? form : startQty(stopQty);
 }
+
+/** "Run complete": built from the Load that the LAST deliver call returned, because a refresh taken just before can
+ *  still show the final stop as undelivered. Only delivered_qty counts. Returned items come from the closed load. */
+export type FinishedRun = { ref: string; load_id: string; size: number; returned: number; status: Run["status"]; stops: Pick<Stop, "shelter_name" | "delivered_qty">[] };
+export type RunSummary = { load_id: string; parts: { shelter: string; qty: number }[]; delivered: number; returned: number; total: number };
+
+/** What to keep from a deliver answer, and for whom. */
+export function rememberDelivery(ref: string, run: Run): FinishedRun {
+  return { ref, load_id: run.load_id, size: run.size, returned: run.returned, status: run.status,
+    stops: run.stops.filter((s) => s.delivered_qty > 0).map((s) => ({ shelter_name: s.shelter_name, delivered_qty: s.delivered_qty })) };
+}
+
+/** The summary once the run is over and only for the volunteer who did it; otherwise null. */
+export function runSummary(saved: FinishedRun | null, ref: string, runs: { active: { load_id: string } | null; past: { load_id: string; status: string; returned: number }[] }): RunSummary | null {
+  if (!saved || saved.ref !== ref || runs.active?.load_id === saved.load_id) return null;
+  const closed = runs.past.find((p) => p.load_id === saved.load_id && p.status === "CLOSED");
+  if (saved.status !== "CLOSED" && !closed) return null; // still waiting, for example for the keeper to confirm a return
+  const parts = saved.stops.map((s) => ({ shelter: s.shelter_name, qty: s.delivered_qty }));
+  const delivered = parts.reduce((sum, p) => sum + p.qty, 0);
+  const returned = closed ? closed.returned : saved.returned;
+  return { load_id: saved.load_id, parts, delivered, returned, total: delivered + returned };
+}
+
+/** "8 to Lantern House + 12 to Asha Night Shelter", or "8 + 5 delivered, 7 returned" when some came back.
+ *  The screen adds " = 20" itself, so the total can count up. */
+export type SummaryWords = { to: (qty: number, shelter: string) => string; delivered: string; returned: (qty: number) => string };
+const SUMMARY_EN: SummaryWords = { to: (qty, shelter) => `${qty} to ${shelter}`, delivered: "delivered", returned: (qty) => `${qty} returned` };
+export function summaryText(summary: RunSummary, words: SummaryWords = SUMMARY_EN): string {
+  if (summary.returned === 0) return summary.parts.map((p) => words.to(p.qty, p.shelter)).join(" + ");
+  const delivered = summary.parts.map((p) => p.qty).join(" + ");
+  return delivered ? `${delivered} ${words.delivered}, ${words.returned(summary.returned)}` : words.returned(summary.returned);
+}

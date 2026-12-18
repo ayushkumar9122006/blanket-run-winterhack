@@ -2,6 +2,7 @@
 // The marker below is checked by backend/tests/test_local_mode.py: it must never appear in the production build.
 import { useEffect, useState } from "react";
 import { localSignIn } from "./auth";
+import { Placeholder, Welcome } from "./ui";
 
 type Person = { key: string; name: string; role: string };
 
@@ -16,11 +17,12 @@ export default function LocalSignIn({ onSignedIn }: { onSignedIn: () => void }) 
 
   return (
     <main data-marker="blanket-local-signin">
-      <h1>Pick a demo user</h1>
+      <Welcome />
+      <h2>Pick a demo user</h2>
       <p className="notice">Local demo only. These people are invented, and there are no passwords.</p>
       {problem && <p role="alert" className="notice">{problem}</p>}
-      {!people && !problem && <p>Loading…</p>}
-      <ul className="cards">
+      {!people && !problem && <Placeholder />}
+      <ul className="cards people">
         {people?.map((p) => (
           <li key={p.key}>
             <button className="primary" onClick={() => { localSignIn(p.key); onSignedIn(); }}>{p.name} ({p.role})</button>

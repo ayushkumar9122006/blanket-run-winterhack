@@ -22,6 +22,7 @@ if sys.version_info < MIN_PYTHON:
              "then run: python3.12 scripts/local.py" % (MIN_PYTHON + sys.version_info[:2]))
 
 import argparse
+import errno
 import importlib
 import importlib.util
 import json
@@ -422,6 +423,28 @@ def use_database(prefix, endpoint):
     http._db = Db(prefix=prefix, endpoint_url=endpoint, region=REGION)
 
 
+def port_answers(port):
+    """Something on this computer already listens on the port (some systems let a second program bind it anyway)."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def make_server_on_free_port(host, first_port, tries=20):
+    """Start on first_port, or on the next free port if it is busy. Returns (server, port)."""
+    for port in range(first_port, first_port + tries):
+        if port_answers(port):
+            continue
+        try:
+            return make_server(host, port), port
+        except OSError as error:
+            if error.errno not in (errno.EADDRINUSE, errno.EACCES, 10048):  # 10048: "in use" on Windows
+                raise
+    sys.exit("Ports %d to %d are all busy. Close some programs, or choose a port: --port 9000" % (first_port, first_port + tries - 1))
+
+
 def sweep_forever(stop_event, every=SWEEP_EVERY):
     """The sweeper handler, run in the background like EventBridge does on AWS (there: every 5 minutes)."""
     from handlers import sweeper
@@ -490,14 +513,16 @@ def main():
         prepare_demo(db, args.reset)
         use_database(PREFIX, "http://127.0.0.1:%d" % args.db_port)
         build_site(args.rebuild)
-        server = make_server("0.0.0.0", args.port)
+        server, port = make_server_on_free_port("0.0.0.0", args.port)
+        if port != args.port:
+            print("\nPort %d is busy, so Blanket Run uses port %d instead." % (args.port, port))
         threading.Thread(target=sweep_forever, args=(stop_sweeper,), daemon=True).start()
         address = lan_address()
         print("\nBlanket Run is running (local demo, simulated data).")
-        print("  This computer:   http://localhost:%d" % args.port)
+        print("  This computer:   http://localhost:%d" % port)
         if address:
-            print("  Phones on the same Wi-Fi:   http://%s:%d" % (address, args.port))
-        print("  Only port %d is open to the Wi-Fi. DynamoDB Local listens on this computer only." % args.port)
+            print("  Phones on the same Wi-Fi:   http://%s:%d" % (address, port))
+        print("  Only port %d is open to the Wi-Fi. DynamoDB Local listens on this computer only." % port)
         print("  Press Ctrl+C to stop.\n")
         server.serve_forever()
     except KeyboardInterrupt:

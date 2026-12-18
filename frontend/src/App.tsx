@@ -6,8 +6,8 @@ import Admin from "./Admin";
 import Apply from "./Apply";
 import Keeper from "./Keeper";
 import Shelter from "./Shelter";
-import Volunteer from "./Volunteer";
-import { EnglishOnly, Field, Problem, problemText } from "./ui";
+import Volunteer, { forgetFinishedRun } from "./Volunteer";
+import { EnglishOnly, Field, Placeholder, Problem, Welcome, problemText } from "./ui";
 import { adoptLang, savedChoice, setLang, t, useLang } from "./text";
 
 type AuthScreen = "signin" | "signup" | "confirm";
@@ -48,11 +48,12 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
 
   const title = { signin: t("auth.signin"), signup: t("auth.signup"), confirm: t("auth.confirm") }[screen];
 
-  if (LocalSignIn) return <Suspense fallback={<main><p>{t("app.loading")}</p></main>}><LocalSignIn onSignedIn={onSignedIn} /></Suspense>;
+  if (LocalSignIn) return <Suspense fallback={<main><Placeholder /></main>}><LocalSignIn onSignedIn={onSignedIn} /></Suspense>;
 
   return (
     <main>
-      <h1>{title}</h1>
+      {screen === "signin" && <Welcome />}
+      {screen === "signin" ? <h2>{title}</h2> : <h1>{title}</h1>}
       <form onSubmit={submit}>
         <Field label={t("auth.email")} type="email" value={email} onChange={setEmail} autoComplete="email" />
         {(screen !== "confirm" || askPassword) && (
@@ -84,7 +85,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   const [problem, setProblem] = useState("");
   const [applying, setApplying] = useState(false);
   const firstLoad = useRef(true);
-  const leave = useCallback(() => { signOut(); onSignedOut(); }, [onSignedOut]);
+  const leave = useCallback(() => { forgetFinishedRun(); signOut(); onSignedOut(); }, [onSignedOut]);
 
   const refresh = useCallback(async () => {
     try {
@@ -106,7 +107,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   }, [leave]);
   useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
 
-  if (!profile) return <main><Problem text={problem} />{!problem && <p>{t("app.loading")}</p>}{problem && <button className="link" onClick={leave}>{t("auth.signout")}</button>}</main>;
+  if (!profile) return <main><Problem text={problem} />{!problem && <Placeholder />}{problem && <button className="link" onClick={leave}>{t("auth.signout")}</button>}</main>;
   if (applying && profile.role === "volunteer" && !profile.org) {
     return <Apply onDone={() => { setApplying(false); refresh(); }} onBack={() => setApplying(false)} />;
   }
@@ -121,9 +122,9 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
 function Logo() {
   return (
     <svg className="logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false">
-      <rect x="1" y="1" width="30" height="30" rx="8" fill="#fff" />
-      <path d="M5 11h22M5 16h22M5 21h22" stroke="#7a2e12" strokeWidth="3" strokeLinecap="round" />
-      <path d="M22 5v22" stroke="#e9b44c" strokeWidth="3" strokeLinecap="round" />
+      <rect x="1" y="1" width="30" height="30" rx="8" fill="#fbf8f2" />
+      <path d="M5 11h22M5 16h22M5 21h22" stroke="#14233f" strokeWidth="3" strokeLinecap="round" />
+      <path d="M22 5v22" stroke="#f2a516" strokeWidth="3.5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -156,7 +157,7 @@ export default function App() {
         )}
       </header>
       {!ready && <main><p role="alert" className="notice">{t("app.notConnected")}</p></main>}
-      {ready && screen === "start" && <main><p>{t("app.loading")}</p></main>}
+      {ready && screen === "start" && <main><Placeholder /></main>}
       {ready && screen !== "start" && screen !== "session" && <AuthForms first={screen} onSignedIn={() => setScreen("session")} />}
       {ready && screen === "session" && <Session onSignedOut={() => setScreen("signin")} />}
       <footer>{t("app.footer")}</footer>

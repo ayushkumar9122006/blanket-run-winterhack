@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { changeRequest, createRequest, getRequests, type Request } from "./api";
-import { Choice, Field, ITEM_SIZES, Problem, Progress, SignOut, problemText, urgencyOptions, useAction } from "./ui";
+import { Choice, Field, ITEM_SIZES, Placeholder, Problem, SignOut, Strip, problemText, urgencyOptions, useAction } from "./ui";
+import type { Band } from "./strip";
 import { itemName, itemTitle, requestStatus, sizeName, t, urgencyName } from "./text";
 
 function NewRequest({ onDone }: { onDone: () => void }) {
@@ -33,13 +34,16 @@ function RequestCard({ request, onChanged }: { request: Request; onChanged: () =
 
   return (
     <li>
-      <h2>{request.needed} {itemName(request.item)}, {size}</h2>
-      <p><strong>{requestStatus(request.status)}</strong> · {urgencyName(request.urgency)}</p>
-      <Progress parts={[
-        { label: t("ledger.delivered"), value: request.delivered, className: "done" },
-        { label: t("ledger.onTheWay"), value: request.reserved, className: "moving" },
-        { label: t("shel.stillNeeded"), value: request.open, className: "open" },
-      ]} />
+      <div className="load-top">
+        <h2><span className="big">{request.needed}</span> {itemName(request.item)}, {size}</h2>
+        <span className={`urgency u-${request.urgency}`}>{urgencyName(request.urgency)}</span>
+      </div>
+      <p><strong>{requestStatus(request.status)}</strong></p>
+      <Strip bands={([
+        { key: "done", kind: "done", value: request.delivered, label: t("ledger.delivered") },
+        { key: "moving", kind: "moving", value: request.reserved, label: t("ledger.onTheWay") },
+        { key: "open", kind: "open", value: request.open, label: t("shel.stillNeeded") },
+      ] as Band[]).filter((b) => b.value > 0)} />
       <Problem text={problem} />
       {live && !editing && (
         <div className="row">
@@ -76,6 +80,7 @@ export default function Shelter({ name, onSignedOut }: { name: string; onSignedO
       <Problem text={problem} />
       {!adding && <button className="primary" onClick={() => setAdding(true)}>{t("shel.new")}</button>}
       {adding && <><h2>{t("shel.new")}</h2><NewRequest onDone={() => { setAdding(false); refresh(); }} /><button className="link" onClick={() => setAdding(false)}>{t("shel.back")}</button></>}
+      {!requests && !problem && <Placeholder />}
       {requests && requests.length === 0 && !adding && <p>{t("shel.none")}</p>}
       <ul className="cards">{requests?.map((r) => <RequestCard key={r.request_id} request={r} onChanged={refresh} />)}</ul>
       <SignOut onSignedOut={onSignedOut} />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { addStock, confirmReturn, getMyLoads, getStock, makeLoad, type KeeperLoad, type StockRow } from "./api";
-import { Choice, Field, ITEM_SIZES, Problem, SignOut, problemText, useAction } from "./ui";
+import { Choice, Field, ITEM_SIZES, Placeholder, Problem, SignOut, problemText, useAction } from "./ui";
 import { LoadLedger } from "./Volunteer";
 
 const LOAD_WORDS: Record<KeeperLoad["status"], string> = {
@@ -75,9 +75,10 @@ export default function Keeper({ name, onSignedOut }: { name: string; onSignedOu
       )}
 
       <h2>On the shelf now</h2>
+      {!stock && !problem && <Placeholder cards={1} />}
       {stock && stock.length === 0 && <p>No stock yet. Record donated items first.</p>}
-      <ul className="cards">
-        {stock?.map((row) => <li key={row.item + row.size_label}><strong>{row.qty}</strong> {row.item}s, {row.size_label}</li>)}
+      <ul className="cards stock">
+        {stock?.map((row) => <li key={row.item + row.size_label}><span className="big">{row.qty}</span> {row.item}s, {row.size_label}</li>)}
       </ul>
 
       <h2>Our loads</h2>
