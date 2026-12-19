@@ -15,7 +15,7 @@ the code uses nothing that changed between 3.12 and 3.13.
 | Only `GET /me` creates a profile. `GET /notices` and `PATCH /me` no longer do | `rules.existing_profile` | `test_a_deleted_account_is_not_brought_back_by_any_call_but_get_me` |
 | "Delete my account" button that asks first, in English and Hindi. Shelters and keepers see "To delete your account, ask the admin." After a deletion the page sends no more calls and signs out at once | `frontend/src/ui.tsx`, `api.ts` | Browser run, section 3 |
 | Exact IAM for the me function: `DeleteItem` on Profiles, `GetItem` and `PutItem` on AuditLog, `cognito-idp:AdminDeleteUser` on this user pool only. No other function has any Cognito right | `template.yaml` | `backend/tests/test_iam.py` records every DynamoDB call and the Cognito call and compares them with the role, both ways |
-| Security headers on Amplify: strict CSP, HSTS, nosniff, `X-Frame-Options: DENY` and `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, a Permissions-Policy | `customHttp.yml` (repo root, monorepo format) | `test_customhttp_is_strict` |
+| Security headers for classic Amplify Hosting: strict CSP, HSTS, nosniff, `X-Frame-Options: DENY` and `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, a Permissions-Policy. **The new Amplify, where the live site runs, ignores this file: see section 7** | `customHttp.yml` (repo root, monorepo format) | `test_customhttp_is_strict` |
 | The same headers from `scripts/local.py`, read from the same file, without HSTS (local mode is plain http) | `scripts/local.py` `security_headers` | `test_local_mode_sends_the_same_headers_without_hsts` (page, API answer, 401, 404 and 204) |
 | One CloudWatch alarm: HTTP API `5xx` plus the sweeper's Lambda `Errors` | `template.yaml` `ErrorAlarm` | `test_one_alarm_watches_api_5xx_and_the_sweeper`, and `cfn-lint 1.64.0` on `template.yaml` (no findings) |
 | An unexpected error logs its type, file, line and function, never its message and never a traceback | `handlers/http.py` `where` | `test_an_unexpected_error_logs_its_type_and_place_never_its_message` |
@@ -122,8 +122,9 @@ build works.
   sign-in, but that was not tried), the API Gateway JWT authorizer, CORS, the alarm and its metrics, the
   EventBridge schedule, and the IAM roles on real AWS. The IAM test proves the roles match the code. It cannot
   prove AWS accepts every policy.
-- **Amplify headers.** `customHttp.yml` was checked as a file and served by our local server. Nobody has seen
-  Amplify serve it yet. `docs/DEPLOY.md` has the `curl` command to check.
+- **Amplify headers.** `customHttp.yml` was checked as a file and served by our local server. The live site
+  turned out to be on the new Amplify, which ignores it (section 7). The policy inside the page (Stage 7c) was
+  checked in Chromium on a local copy of the build, not on the live site.
 - **The alarm.** It was checked by a test and by cfn-lint, but never in CloudWatch. It has no email action.
 - **CloudWatch logs.** Our own log lines were checked. Lambda's own START/END/REPORT lines and anything AWS adds
   were not seen. API Gateway access logs are off, so no request line with a token is written.
@@ -131,7 +132,7 @@ build works.
   limit and token lifetimes were not tested.
 - **DynamoDB Local is not DynamoDB.** All concurrency and IAM checks ran on DynamoDB Local.
 - **Phones.** The browser run used desktop Chromium at phone size, not a real phone or Safari.
-- **`npm run dev`** (Vite's development server) sends no CSP. Only the built site does.
+- **`npm run dev`** (Vite's development server) has no CSP. Only the built site has it (as a `<meta>` tag).
 - **The scans cover known problems only.** npm audit and pip-audit know only published advisories, and gitleaks
   uses patterns, so it can miss a secret in an unusual format.
 
@@ -149,3 +150,66 @@ build works.
   the meantime, signing in makes a fresh, unlinked profile.
 - **Throttling** is per API route (burst 50, rate 25 per second), not per user.
 - **Notices** keep the random `ref` and expire after 7 days. They are not deleted with the account.
+
+## 7. Stage 7c: the security policy inside the page (19 December 2026)
+
+**What the team saw on the live site (19 December 2026).** The website is on the new AWS Amplify. There
+`customHttp.yml` is not used, and a static single-page site cannot set response headers. The live site sends
+only `Strict-Transport-Security` and `X-Content-Type-Options: nosniff`, and Amplify adds those itself. It does not
+send `Content-Security-Policy`, `X-Frame-Options`, `Referrer-Policy` or `Permissions-Policy`.
+
+**What we changed.** The production build now writes two `<meta>` tags into `index.html`, right after
+`<meta charset>` and before every link and script (a policy in a meta tag covers only what comes after it):
+
+- `<meta http-equiv="Content-Security-Policy" content="...">`: the CSP of `customHttp.yml` word for word, minus
+  `frame-ancestors`, which browsers ignore in a meta tag.
+- `<meta name="referrer" content="no-referrer">`.
+
+`frontend/csp.ts` reads the policy from `customHttp.yml` at build time, so there is one source of truth. A small
+Vite plugin with `apply: "build"` adds the tags to `npm run build` and `npm run build:local`, never to
+`npm run dev` (Vite's development server needs inline scripts). The build stops if `customHttp.yml` has no CSP,
+if `index.html` has no `<meta charset>`, or if the policy has a character that would break the tag. No new package.
+
+**What the live site sends, once this is deployed.**
+
+| Protection | How | On the live site |
+| --- | --- | --- |
+| HSTS | Header, added by Amplify | Yes (seen by the team) |
+| `X-Content-Type-Options: nosniff` | Header, added by Amplify | Yes (seen by the team) |
+| Content-Security-Policy (all of it except `frame-ancestors`) | `<meta>` in `index.html` | Expected after the next deploy. **Not checked on the live site yet** |
+| Referrer policy `no-referrer` | `<meta>` in `index.html` | Expected after the next deploy. **Not checked on the live site yet** |
+| `X-Frame-Options` / `frame-ancestors` (no framing) | Only a response header can do this | **No.** Another site can show ours in a frame |
+| Permissions-Policy | Only a response header can do this | **No.** The app uses no camera, microphone, location or payment anyway |
+
+**Why the last two are missing.** Browsers ignore `frame-ancestors` in a meta tag and have no meta form of
+`X-Frame-Options` or Permissions-Policy. The new Amplify lets a static single-page site set no response headers.
+So the risk left is clickjacking: a site that frames ours could try to trick a signed-in user into a click. A
+real fix needs a host that sends headers (classic Amplify Hosting reads `customHttp.yml`, or a CloudFront response
+headers policy in front). We did not add that in this stage.
+
+**Tests.** `frontend/tests/csp.test.ts` (4 tests): the meta policy equals the `customHttp.yml` policy, directive by
+directive, minus `frame-ancestors`; the plugin, run on the real `index.html`, writes exactly one CSP meta and the
+referrer meta after `<meta charset>` and before every `<link>` and `<script>`, and is build-only; a missing CSP or
+charset stops the build; a policy with `"`, `<` or `>` is refused. The built `dist/index.html` and
+`dist-local/index.html` were also compared with `customHttp.yml` by a separate script (parsing the YAML with
+PyYAML): equal, minus `frame-ancestors`.
+
+**Chromium check on the built site, with plain headers.** `dist/` served by Python's `http.server` (with a
+single-page fallback). The page answer had only `Content-Length`, `Content-Type`, `Date`, `Last-Modified` and
+`Server`: no CSP header, no `X-Frame-Options`. Chromium through Playwright, at 390 px. The site was built with
+made-up `VITE_` values for ap-south-1, so the real sign-in form showed. What we saw:
+
+| Check | Result |
+| --- | --- |
+| CSP violations on sign-in | 0 (and no console errors) |
+| CSP violations after pressing Sign in (the page calls `cognito-idp.ap-south-1.amazonaws.com`; the call fails because the user pool is made up) | 0. The call was allowed and sent no `Referer` |
+| Manifest | Chrome read `manifest.webmanifest` with 0 errors (name "Blanket Run") |
+| Icons | 192x192, 512x512, maskable 512x512 and apple-touch 180x180 all loaded |
+| Fonts | Baloo 2 500 and 700 (Latin, and Devanagari 700) loaded from our own site, all `200`. Modak was not requested on the sign-in page, so it was not checked |
+| A `<script src="https://evil.example.com/steal.js">` added to the page | Blocked. Violation `script-src-elem blocked https://evil.example.com/steal.js`; the request failed with reason `csp`; the script's `onerror` ran |
+| `npm run dev` | Still works: the page loads with no errors and has no CSP meta |
+
+**A limit we saw.** The document, the script, the stylesheet and the Cognito call carried no `Referer`. The font
+files, which the stylesheet asks for, did carry `Referer: <our site>/assets/index-....css`, because the meta
+referrer policy did not reach requests made from the stylesheet in this Chromium run. These go only to our own
+site and name only our stylesheet, so no page address leaves the site.

@@ -11,18 +11,24 @@
 >    the repo. To see it: console, **CloudWatch**, **Alarms**, `blanket-run-errors`. "Insufficient data" or
 >    "OK" is normal while nothing fails. To get an email, a team member can add an action there by hand.
 > 3. **Security headers** for the website, from `customHttp.yml` in the repository root (the monorepo format:
->    `applications`, `appRoot: frontend`, `customHeaders`). Amplify reads it on the next build after the merge.
->    If headers were ever typed into the console (**Hosting**, **Custom headers**), delete them there, so this
->    file is the only source.
+>    `applications`, `appRoot: frontend`, `customHeaders`). Classic Amplify Hosting reads it. **Stage 7c:** our
+>    live site is on the new AWS Amplify, which ignores this file, and a static single-page site there cannot set
+>    response headers. So the built `index.html` now carries the same CSP (without `frame-ancestors`) and a
+>    no-referrer policy as `<meta>` tags, read from this file at build time (`frontend/csp.ts`).
 >
 > Commands: run section "Deploy" again with the same `sam deploy`. Then check the headers from any computer,
 > with your Amplify address:
 > ```bash
 > curl -s -D - -o /dev/null https://main.d1234abcd.amplifyapp.com/
 > ```
-> The answer must include `content-security-policy`, `strict-transport-security`, `x-content-type-options:
-> nosniff`, `x-frame-options: DENY` and `referrer-policy: no-referrer`. Then sign in on a phone, play the demo
-> story once, and open the browser console on a laptop: it must show no "Content Security Policy" errors.
+> On the new Amplify, expect only `strict-transport-security` and `x-content-type-options: nosniff` (Amplify
+> sends these itself). `content-security-policy`, `x-frame-options`, `referrer-policy` and `permissions-policy`
+> will not be there (see `docs/SECURITY.md` section 7). Check the policy inside the page instead:
+> ```bash
+> curl -s https://main.d1234abcd.amplifyapp.com/ | grep -o '<meta http-equiv="Content-Security-Policy"[^>]*>\|<meta name="referrer"[^>]*>'
+> ```
+> Both tags must be printed. Then sign in on a phone, play the demo story once, and open the browser console on
+> a laptop: it must show no "Content Security Policy" errors.
 
 > Stage 5 adds routes and one function. `POST /stops/{id}/accept` and `/reject` go to the stops function.
 > `POST /loads/{id}/hold`, `/return` and `/confirm-return` go to the loads function, whose role can now also

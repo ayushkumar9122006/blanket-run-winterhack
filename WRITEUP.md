@@ -11,7 +11,7 @@
 | pytest | MIT | Backend tests only |
 | PyYAML | MIT | Backend tests only (reads `template.yaml` to check IAM roles) |
 | Node.js built-in test runner (`node:test`) | MIT (part of Node.js) | Frontend test for the Idempotency-Key rule, no extra package |
-| Playwright | Apache-2.0 | Phone-size screenshots of mock screens, and the Stage 7 browser run with the CSP on (not in the repo) |
+| Playwright | Apache-2.0 | Phone-size screenshots of mock screens, and the Stage 7 and 7c browser runs with the CSP on (not in the repo) |
 | React, React DOM | MIT | Frontend |
 | Vite, @vitejs/plugin-react | MIT | Frontend build |
 | TypeScript | Apache-2.0 | Frontend |
@@ -28,6 +28,16 @@
 | cfn-lint | MIT-0 | Stage 7 check of `template.yaml` (a tool, not shipped) |
 
 All shelters, collection points and volunteers are simulated. There are no real users or deliveries.
+
+## Security policy on the live site
+
+The live site is on the new AWS Amplify, which ignores `customHttp.yml`: a static single-page site there cannot set
+response headers. Amplify itself sends HSTS and `X-Content-Type-Options: nosniff`. Since Stage 7c, the built
+`index.html` carries our Content-Security-Policy and a no-referrer policy as `<meta>` tags, taken at build time from
+`customHttp.yml` so there is one source. The site does not send `X-Frame-Options`, `frame-ancestors` or a
+Permissions-Policy: those work only as response headers, so another site could show ours in a frame. The meta tags
+were checked in Chromium on a local copy of the build. They have not been checked on the live site yet. Details:
+`docs/SECURITY.md` section 7. No new library was added for this.
 
 ## Installable web app
 

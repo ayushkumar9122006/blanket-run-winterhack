@@ -1,3 +1,6 @@
+# Classic Amplify Hosting only. The new AWS Amplify (where the live site runs) ignores this file, and a static
+# single-page site there cannot set response headers. So the built index.html carries the CSP (minus frame-ancestors)
+# and a no-referrer policy as <meta> tags, read from this file by frontend/csp.ts. This file stays the one source.
 # Security headers for the website on AWS Amplify Hosting (monorepo format: the app lives in frontend/).
 # scripts/local.py reads this same file and sends the same headers, except HSTS (local mode is plain http).
 # The CSP allows only our own site, plus Cognito sign-in and our API in ap-south-1 for fetch calls.
