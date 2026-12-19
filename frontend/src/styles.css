@@ -110,6 +110,12 @@ form { display: grid; gap: 14px; }
   font: inherit; font-weight: 500; color: var(--ink); width: 100%; max-width: 100%; min-height: 50px; padding: 10px 12px;
   border: 2px solid #6e82a8; border-radius: 12px; background: var(--surface);
 }
+/* the password box with its show-password button inside, on the right */
+.pw { position: relative; }
+.field .pw input { padding-right: 60px; }
+.pw .eye { position: absolute; right: 3px; top: 3px; bottom: 3px; width: 50px; min-height: 0; padding: 0; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink); display: grid; place-items: center; }
+.pw .eye[aria-pressed="true"] { background: var(--lamp-soft); }
 button {
   font: inherit; font-weight: 700; min-height: 50px; max-width: 100%; padding: 8px 16px; border-radius: 14px; cursor: pointer;
   white-space: normal; line-height: 1.2; background: var(--surface); color: var(--ink); border: 2px solid var(--ink);

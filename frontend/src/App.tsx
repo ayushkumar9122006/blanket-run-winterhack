@@ -7,7 +7,7 @@ import Apply from "./Apply";
 import Keeper from "./Keeper";
 import Shelter from "./Shelter";
 import Volunteer, { forgetFinishedRun } from "./Volunteer";
-import { EnglishOnly, Field, Placeholder, Problem, Welcome, problemText } from "./ui";
+import { EnglishOnly, Field, PasswordField, Placeholder, Problem, Welcome, problemText } from "./ui";
 import { Go, Scene } from "./Scene";
 import { adoptLang, savedChoice, setLang, t, useLang } from "./text";
 
@@ -58,7 +58,7 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
       <form onSubmit={submit}>
         <Field label={t("auth.email")} type="email" value={email} onChange={setEmail} autoComplete="email" />
         {(screen !== "confirm" || askPassword) && (
-          <Field label={t("auth.password")} type="password" value={password} onChange={setPassword}
+          <PasswordField key={screen} label={t("auth.password")} value={password} onChange={setPassword}
             autoComplete={screen === "signup" ? "new-password" : "current-password"}
             hint={screen === "signup" ? t("auth.passwordHint") : undefined} />
         )}

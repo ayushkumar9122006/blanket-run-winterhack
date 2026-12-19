@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { oneAtATime } from "./town";
+import { HIDDEN, passwordView } from "./password";
 import { Go, Scene } from "./Scene";
 import { ApiError, deleteMe } from "./api";
 import { announce, errorText, setEnglishOnly, t, urgencyName } from "./text";
@@ -22,6 +23,47 @@ export function Field(props: { label: string; type?: string; value: string; onCh
         inputMode={props.type === "number" ? "numeric" : undefined} onChange={(e) => props.onChange(e.target.value)} />
       {props.hint && <small>{props.hint}</small>}
     </label>
+  );
+}
+
+/** A password box with a show-password button inside it. The password goes back to hidden when the screen changes
+ *  (this box is drawn again), when the page is left, or when the tab is hidden. The password is never logged or kept. */
+export function PasswordField(props: { label: string; value: string; onChange: (v: string) => void; autoComplete: string; hint?: string }) {
+  const id = useId();
+  const [shown, setShown] = useState(HIDDEN);
+  useEffect(() => {
+    const hide = () => setShown(HIDDEN);
+    const onVisibility = () => { if (document.hidden) hide(); };
+    window.addEventListener("pagehide", hide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { window.removeEventListener("pagehide", hide); document.removeEventListener("visibilitychange", onVisibility); };
+  }, []);
+  const view = passwordView(shown);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{props.label}</label>
+      <div className="pw">
+        <input id={id} type={view.type} value={props.value} autoComplete={props.autoComplete} required
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => props.onChange(e.target.value)} />
+        <button type="button" className="eye" aria-pressed={view.pressed} aria-label={t(view.labelKey)} aria-controls={id}
+          title={t(view.labelKey)} onClick={() => setShown((s) => !s)}>
+          <Eye open={!view.pressed} />
+        </button>
+      </div>
+      {props.hint && <small>{props.hint}</small>}
+    </div>
+  );
+}
+
+/** An eye (press to show) or a crossed-out eye (press to hide). Decorative: the button's label says it in words. */
+function Eye({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+      {!open && <path d="M4 4l16 16" />}
+    </svg>
   );
 }
 

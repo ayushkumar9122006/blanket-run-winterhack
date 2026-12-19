@@ -21,13 +21,20 @@
 | AWS SAM CLI, AWS CLI | Apache-2.0 | Deploying the stack (tools, not shipped) |
 | DynamoDB Local (Docker image, or the jar run with Java) | AWS terms (to be confirmed in Stage 8), local use only, not shipped | Concurrency tests and `scripts/local.py` |
 | Python standard library `http.server` | PSF | The local server in `scripts/local.py` (no web framework) |
-| Playwright for Python | Apache-2.0 | Records the demo video with `scripts/record_demo.py` (a recording tool, not shipped) |
+| Playwright for Python | Apache-2.0 | Records the demo video with `scripts/record_demo.py`, and makes the app icons once with `scripts/make_icons.py` (tools, not shipped; the icon PNGs are committed) |
 | ffmpeg | GPL-2.0 or later (the build used here is a GPL build) | Joins the recorded frames into the demo MP4 (a recording tool, not shipped) |
 | pip-audit | Apache-2.0 | Stage 7 check of the Python dependencies (a tool, not shipped) |
 | gitleaks | MIT | Stage 7 secret scan of the whole git history (a tool, not shipped) |
 | cfn-lint | MIT-0 | Stage 7 check of `template.yaml` (a tool, not shipped) |
 
 All shelters, collection points and volunteers are simulated. There are no real users or deliveries.
+
+## Installable web app
+
+Blanket Run is an installable web app (Add to Home Screen), needs internet, not an app-store app. It has a web app
+manifest and icons, but no service worker and no offline mode, on purpose: the counts of blankets must always be live,
+so an old copy must never be shown. It does not work offline. No new library was added for this or for the
+show-password button.
 
 ## Snowy night design
 
