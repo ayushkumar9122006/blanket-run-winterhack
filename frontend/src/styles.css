@@ -277,3 +277,25 @@ section.cards { margin-bottom: 12px; }
 @keyframes strike { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes count-up { from { --n: 0; } }
 @keyframes breathe { to { opacity: 0.55; } }
+
+/* ---------- Stage 7d: "I am a..." before sign-in ---------- */
+.choose { margin: 0.9rem 0 1.1rem; }
+.choose h2, .chosen-head h2 { margin-top: 0; }
+.choices { display: grid; gap: 12px; }
+button.choice {
+  display: grid; gap: 2px; width: 100%; min-height: 76px; padding: 14px 18px; text-align: start; border-radius: 18px;
+  background: var(--surface); color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
+}
+button.choice strong { font-size: 1.2rem; line-height: 1.15; }
+button.choice span { font-weight: 500; font-size: 0.98rem; color: var(--soft); }
+button.choice:hover { background: var(--lamp-soft); }
+button.choice:active:not(:disabled) { box-shadow: 0 1px 0 var(--ink); }
+.chosen-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0.9rem 0 0.4rem; }
+.chosen-head h2 { margin: 0; }
+.chosen-head button.link.change { flex: none; margin: 0; padding: 8px 4px 8px 12px; min-width: 64px; font-weight: 700; }
+.start-note { max-width: 520px; margin: 0 auto; padding: 12px 20px 0; }
+.start-note .notice { margin: 0; }
+.start-note button.link { display: inline-block; margin: 0 0 0 6px; min-height: 44px; font-weight: 700; }
+/* The two sign-in steps use a smaller sky headline, so the buttons come up the page on a small phone. */
+.short-welcome .sky-title { font-size: 1.7rem; max-width: 100%; margin-top: 2px; }
+.short-welcome .scene { margin-top: 0; }

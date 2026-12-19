@@ -39,6 +39,14 @@ Permissions-Policy: those work only as response headers, so another site could s
 were checked in Chromium on a local copy of the build. They have not been checked on the live site yet. Details:
 `docs/SECURITY.md` section 7. No new library was added for this.
 
+## Choose who you are before sign-in
+
+The start page asks "I am a..." (Volunteer, Shelter or collection point, Admin) before it shows the sign-in form. This
+is only a screen choice: it is kept in the page's memory and never sent to the server, a header, storage or the address.
+The server alone decides the role after sign-in. If the real role is on another card, the right screen opens with one
+calm line. Admin accounts cannot be created in the app. The Hindi on this page was drafted by Claude Code and still needs
+a teammate's check. No new library was added. Details: `docs/SECURITY.md` section 8.
+
 ## Installable web app
 
 Blanket Run is an installable web app (Add to Home Screen), needs internet, not an app-store app. It has a web app

@@ -9,13 +9,19 @@ import Shelter from "./Shelter";
 import Volunteer, { forgetFinishedRun } from "./Volunteer";
 import { EnglishOnly, Field, PasswordField, Placeholder, Problem, Welcome, problemText } from "./ui";
 import { Go, Scene } from "./Scene";
+import { ChooseRole, ChosenHead } from "./ChooseRole";
+import { CHOICES, change, linksFor, mismatchKey, type Choice } from "./start";
 import { adoptLang, savedChoice, setLang, t, useLang } from "./text";
 
 type AuthScreen = "signin" | "signup" | "confirm";
 const WANTS_APPLY = "blanket-run-wants-apply"; // the "We are a shelter or collection point" link, kept across sign-in
 
-function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; first?: AuthScreen }) {
+function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: (chosen: Choice | null) => void; first?: AuthScreen }) {
   const [screen, setScreen] = useState<AuthScreen>(first);
+  // Stage 7d: "I am a..." is only a screen choice. It stays in this component's memory, nothing is chosen at first,
+  // and it is never sent anywhere: the server alone decides the role after sign-in.
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const [backFromChange, setBackFromChange] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // Ask for the password on the confirm screen only if it is empty when we get there. Deciding this once
@@ -43,18 +49,31 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (screen === "signup") run(async () => { await signUp(email, password); goTo("confirm"); setMessage(t("auth.codeSent")); });
-    else if (screen === "confirm") run(async () => { await confirm(email, code); await signIn(email, password); onSignedIn(); });
-    else run(async () => { await signIn(email, password); onSignedIn(); });
+    else if (screen === "confirm") run(async () => { await confirm(email, code); await signIn(email, password); onSignedIn(choice); });
+    else run(async () => { await signIn(email, password); onSignedIn(choice); });
   };
 
   const title = { signin: t("auth.signin"), signup: t("auth.signup"), confirm: t("auth.confirm") }[screen];
 
-  if (LocalSignIn) return <Suspense fallback={<main><Placeholder /></main>}><LocalSignIn onSignedIn={onSignedIn} /></Suspense>;
+  if (LocalSignIn) return <Suspense fallback={<main><Placeholder /></main>}><LocalSignIn onSignedIn={() => onSignedIn(null)} /></Suspense>;
+
+  // Step 1: "I am a...", nothing chosen yet. No form here, so a new visitor sees who the app is for first.
+  if (screen === "signin" && !choice) {
+    return (
+      <main>
+        <Welcome short><ChooseRole focusHeading={backFromChange} onChoose={(c) => { setMessage(""); setChoice(c); }} /></Welcome>
+      </main>
+    );
+  }
+  const links = choice ? linksFor(choice) : null;
+  const chosenTitle = choice ? t(CHOICES.find((c) => c.choice === choice)!.signin) : title;
 
   return (
     <main>
-      {screen === "signin" ? <Welcome /> : <Scene houses={[]} label={title} />}
-      {screen === "signin" ? <h2>{title}</h2> : <h1>{title}</h1>}
+      {screen === "signin" ? <Welcome compact /> : <Scene houses={[]} label={title} />}
+      {screen === "signin"
+        ? <ChosenHead title={chosenTitle} onChange={() => { setMessage(""); setBackFromChange(true); setChoice(change()); }} />
+        : <h1>{title}</h1>}
       <form onSubmit={submit}>
         <Field label={t("auth.email")} type="email" value={email} onChange={setEmail} autoComplete="email" />
         {(screen !== "confirm" || askPassword) && (
@@ -71,9 +90,11 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
         <Problem text={message} />
         <Go disabled={busy}>{busy ? t("app.wait") : { signin: t("auth.signin"), signup: t("auth.createButton"), confirm: t("auth.confirmButton") }[screen]}</Go>
       </form>
-      {screen === "signin" && <button className="link" onClick={() => { setMessage(""); goTo("signup"); }}>{t("auth.newHere")}</button>}
+      {screen === "signin" && links?.signUp && <button className="link" onClick={() => { setMessage(""); goTo("signup"); }}>{t("auth.newHere")}</button>}
       {screen !== "signin" && <button className="link" onClick={() => { setMessage(""); goTo("signin"); }}>{t("auth.haveAccount")}</button>}
-      <button className="link" onClick={() => { sessionStorage.setItem(WANTS_APPLY, "1"); goTo("signup"); }}>{t("auth.weAreOrg")}</button>
+      {/* The application link keeps its existing flag in sessionStorage. It says "open the form after sign-up", never a role. */}
+      {screen === "signin" && links?.applyForm && <button className="link" onClick={() => { sessionStorage.setItem(WANTS_APPLY, "1"); goTo("signup"); }}>{t("auth.weAreOrg")}</button>}
+      {screen === "signin" && links?.adminNote && <p className="caption">{t("start.adminNote")}</p>}
     </main>
   );
 }
@@ -81,8 +102,9 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: () => void; f
 // The demo-user picker exists only in the local build. In the production build this is null and the file is not shipped.
 const LocalSignIn = import.meta.env.MODE === "localdev" ? lazy(() => import("./LocalSignIn")) : null;
 
-function Session({ onSignedOut }: { onSignedOut: () => void }) {
+function Session({ onSignedOut, chosen }: { onSignedOut: () => void; chosen: Choice | null }) {
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [noteOpen, setNoteOpen] = useState(true); // the "we opened the other screen" line, in memory only
   const [problem, setProblem] = useState("");
   const [applying, setApplying] = useState(false);
   const firstLoad = useRef(true);
@@ -99,7 +121,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
         if (picked && picked !== me.language) setLanguage(picked).catch(() => undefined);
         else adoptLang(me.language === "hi" ? "hi" : "en");
       }
-      if (sessionStorage.getItem(WANTS_APPLY) && me.role === "volunteer" && !me.org) setApplying(true);
+      if (sessionStorage.getItem(WANTS_APPLY) && me.role === "volunteer" && !me.org) { setApplying(true); setNoteOpen(false); } // the form is what they asked for
       sessionStorage.removeItem(WANTS_APPLY);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) { leave(); return; }
@@ -124,10 +146,17 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
     return <Apply onDone={() => { setApplying(false); refresh(); }} onBack={() => setApplying(false)} />;
   }
   const name = profile.org?.name ?? t("shel.ourPlace");
-  if (profile.role === "admin") return <EnglishOnly><Admin onSignedOut={leave} /></EnglishOnly>;
-  if (profile.role === "shelter") return <Shelter name={name} onSignedOut={leave} roleChanged={roleChanged} />;
-  if (profile.role === "keeper") return <EnglishOnly><Keeper name={name} onSignedOut={leave} roleChanged={roleChanged} /></EnglishOnly>;
-  return <Volunteer profile={profile} onApply={() => setApplying(true)} onSignedOut={leave} roleChanged={roleChanged} />;
+  // The server's role decides the screen. If the person picked another card, say so once and calmly.
+  const noteKey = noteOpen ? mismatchKey(chosen, profile.role) : null;
+  const note = noteKey && (
+    <div className="start-note">
+      <p role="status" className="notice">{t(noteKey)} <button type="button" className="link small" onClick={() => setNoteOpen(false)}>{t("start.ok")}</button></p>
+    </div>
+  );
+  if (profile.role === "admin") return <>{note}<EnglishOnly><Admin onSignedOut={leave} /></EnglishOnly></>;
+  if (profile.role === "shelter") return <>{note}<Shelter name={name} onSignedOut={leave} roleChanged={roleChanged} /></>;
+  if (profile.role === "keeper") return <>{note}<EnglishOnly><Keeper name={name} onSignedOut={leave} roleChanged={roleChanged} /></EnglishOnly></>;
+  return <>{note}<Volunteer profile={profile} onApply={() => setApplying(true)} onSignedOut={leave} roleChanged={roleChanged} /></>;
 }
 
 /** A small folded blanket: three stripes on a rounded square. Decorative, so the screen reader skips it. */
@@ -149,6 +178,7 @@ function switchLanguage(next: "en" | "hi", signedIn: boolean) {
 
 export default function App() {
   const [screen, setScreen] = useState<AuthScreen | "start" | "session">("start");
+  const [chosen, setChosen] = useState<Choice | null>(null); // the start-page choice, kept in memory until the first screen is open
   const { lang, englishOnly } = useLang(); // draws the whole page again when the language changes
 
   useEffect(() => {
@@ -170,8 +200,8 @@ export default function App() {
       </header>
       {!ready && <main><p role="alert" className="notice">{t("app.notConnected")}</p></main>}
       {ready && screen === "start" && <main><Placeholder /></main>}
-      {ready && screen !== "start" && screen !== "session" && <AuthForms first={screen} onSignedIn={() => setScreen("session")} />}
-      {ready && screen === "session" && <Session onSignedOut={() => setScreen("signin")} />}
+      {ready && screen !== "start" && screen !== "session" && <AuthForms first={screen} onSignedIn={(c) => { setChosen(c); setScreen("session"); }} />}
+      {ready && screen === "session" && <Session chosen={chosen} onSignedOut={() => { setChosen(null); setScreen("signin"); }} />}
       <footer>{t("app.footer")}</footer>
     </>
   );

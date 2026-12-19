@@ -213,3 +213,46 @@ made-up `VITE_` values for ap-south-1, so the real sign-in form showed. What we 
 files, which the stylesheet asks for, did carry `Referer: <our site>/assets/index-....css`, because the meta
 referrer policy did not reach requests made from the stylesheet in this Chromium run. These go only to our own
 site and name only our stylesheet, so no page address leaves the site.
+
+## 8. Stage 7d: "I am a..." before sign-in (19 December 2026)
+
+The start page now asks who you are before it shows the sign-in form (`frontend/src/start.ts`, `ChooseRole.tsx`).
+**The choice is only a screen choice. It is not a permission.**
+
+| Rule | How it holds |
+| --- | --- |
+| The choice never goes to the server, a header, storage or the address | It is React state in `AuthForms`, passed on only to the screen that shows one line after sign-in. It is not an argument of `signIn`, `getMe` or any API call. `start.ts` and `ChooseRole.tsx` make no browser calls at all |
+| The server alone decides role, status and ownership | Unchanged. `GET /me` creates a volunteer and never reads a role from the browser. The screen opened after sign-in comes from the role in the server's answer |
+| Nothing is said about any account before sign-in | Step 2 shows the same form and the same errors for every card ("The email or password is not right" is unchanged). The admin card shows one generic line that is the same for everyone |
+| A wrong card does not give access | A volunteer who picks "Admin" signs in as a volunteer and sees the volunteer screen, with the line "This is a volunteer account, so we opened the volunteer screen." |
+
+The only `sessionStorage` write on this page is the old application-link flag (`blanket-run-wants-apply` = `"1"`),
+set when someone taps "We are a shelter or collection point". It says "open the application form after sign-up",
+never a role, and it is unchanged from before this stage.
+
+**Tests** (`frontend/tests/start.test.ts`, 9 tests): nothing chosen at first and never preselected; each card shows the
+right links; admin has no sign-up and no application link; "Change" goes back; the mismatch rule and its exact text;
+the logic runs with `fetch`, `XMLHttpRequest`, `localStorage`, `sessionStorage`, `history`, `location`, `document` and
+`navigator` replaced by spies, and none is touched; a source scan shows the two new files use none of these, that
+`api.ts`, `auth.ts` and the other server files never import them, that the choice is never an argument of a sign-in or
+API call or on a storage line in `App.tsx`, and that the only `sessionStorage.setItem` there is the old flag. I broke
+the rule on purpose three times (a storage write, the choice passed to `signIn`, a `fetch` in `ChooseRole.tsx`) and the
+test failed each time; the code was restored after each.
+
+**Chromium on the built site** (`dist/` served with plain headers, built with made-up `VITE_` values), at 360 px and
+1280 px, English and Hindi:
+
+| Check | Result |
+| --- | --- |
+| Step 1 on first load | Three buttons, none preselected, no form. Buttons are 80 px tall. At 360 x 740 two buttons fit on the first screen and the third is a short scroll; at 360 x 640 one fits. No sideways scroll |
+| Step 2, each card | Heading names the choice, "Change" is visible (44 px high), email, password with the eye, Sign in. Volunteer: create-account link. Shelter or collection point: the application link. Admin: only the one line |
+| "Change" | Back to step 1 with nothing chosen. Focus moves to the step heading |
+| Eye toggle, keyboard focus ring | Works (password shown, then hidden). A 3 px focus ring on the email box |
+| Sign-up and application link | Open the existing "Create your account" screen; "I already have an account" returns to step 2 with the same card |
+| CSP violations | 0, and no console errors, in all four combinations |
+| Storage | Before the application link is tapped, `sessionStorage` is empty. After it, only the old flag. `localStorage` holds only the language |
+| The mismatch line | Seen on screen with **faked** Cognito and API answers (Playwright `page.route`; no real account, no AWS). Volunteer card with a shelter account, admin card with a volunteer account and shelter card with an admin account each showed the right line; shelter card with a keeper account showed none. The OK button hides it, and it did not come back after a 5-second refresh. English and Hindi. The requests that were sent had none of the choice in the address, headers or body |
+
+**Not tested:** a real sign-in (Cognito and the real API), a real phone or Safari, a screen reader. The Hindi lines were
+not read by a Hindi speaker. `scripts/local.py` was not started: it still shows its own demo-user picker, untouched.
+

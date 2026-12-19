@@ -209,6 +209,24 @@ const EN = {
   "apply.area": "Area",
   "apply.send": "Send application",
   "apply.back": "Back",
+  // ----- Stage 7d: choose who you are before sign-in -----
+  "start.title": "I am a…",
+  "start.volunteer": "Volunteer",
+  "start.volunteerHint": "I carry blankets to shelters",
+  "start.org": "Shelter or collection point",
+  "start.orgHint": "We ask for or store blankets",
+  "start.admin": "Admin",
+  "start.adminHint": "Team members only",
+  "start.change": "Change",
+  "start.signinVolunteer": "Sign in as a volunteer",
+  "start.signinOrg": "Sign in as a shelter or collection point",
+  "start.signinAdmin": "Sign in as an admin",
+  "start.adminNote": "Admin accounts are made by the team, not in the app.",
+  "start.mismatch.volunteer": "This is a volunteer account, so we opened the volunteer screen.",
+  "start.mismatch.shelter": "This is a shelter account, so we opened the shelter screen.",
+  "start.mismatch.keeper": "This is a collection point account, so we opened the collection point screen.",
+  "start.mismatch.admin": "This is an admin account, so we opened the admin screen.",
+  "start.ok": "OK",
 } as const;
 
 export type TextKey = keyof typeof EN;
@@ -406,6 +424,24 @@ const HI: Record<TextKey, string> = {
   "apply.area": "इलाका",
   "apply.send": "आवेदन भेजें",
   "apply.back": "वापस",
+  // Stage 7d Hindi: drafted by Claude Code, a Hindi speaker on the team must check these lines before the video.
+  "start.title": "मैं हूँ…",
+  "start.volunteer": "स्वयंसेवक",
+  "start.volunteerHint": "मैं शेल्टरों तक कंबल पहुँचाता/पहुँचाती हूँ",
+  "start.org": "शेल्टर या कंबल जमा केंद्र",
+  "start.orgHint": "हम कंबल माँगते या जमा करते हैं",
+  "start.admin": "एडमिन",
+  "start.adminHint": "सिर्फ़ टीम के सदस्यों के लिए",
+  "start.change": "बदलें",
+  "start.signinVolunteer": "स्वयंसेवक के रूप में साइन इन करें",
+  "start.signinOrg": "शेल्टर या जमा केंद्र के रूप में साइन इन करें",
+  "start.signinAdmin": "एडमिन के रूप में साइन इन करें",
+  "start.adminNote": "एडमिन खाते टीम बनाती है, ऐप में नहीं बनते।",
+  "start.mismatch.volunteer": "यह स्वयंसेवक का खाता है, इसलिए हमने स्वयंसेवक की स्क्रीन खोली है।",
+  "start.mismatch.shelter": "यह शेल्टर का खाता है, इसलिए हमने शेल्टर की स्क्रीन खोली है।",
+  "start.mismatch.keeper": "यह कंबल जमा केंद्र का खाता है, इसलिए हमने जमा केंद्र की स्क्रीन खोली है।",
+  "start.mismatch.admin": "यह एडमिन का खाता है, इसलिए हमने एडमिन की स्क्रीन खोली है।",
+  "start.ok": "ठीक है",
 };
 
 // ----- which language is on screen -----

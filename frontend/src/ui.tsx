@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { oneAtATime } from "./town";
 import { HIDDEN, passwordView } from "./password";
 import { Go, Scene } from "./Scene";
@@ -100,19 +100,21 @@ export function Problem({ text }: { text: string }) {
 
 /** Sign-in: what the app does, under a tall snowy scene where 8 + 12 delivered blankets light two houses.
  *  Shared by the Cognito and the local sign-in. */
-export function Welcome() {
+/** `compact` hides the two paragraphs, `short` uses the shorter scene (the sign-in steps, so the buttons come up the page). */
+export function Welcome({ children, compact = false, short = compact }: { children?: ReactNode; compact?: boolean; short?: boolean }) {
   return (
-    <>
-      <Scene tall label={t("welcome.example")} sky={{ title: t("welcome.sky") }} ride={{ at: 40, bundles: 3 }} houses={[
+    <div className={short ? "short-welcome" : undefined}>
+      <Scene tall={!short} label={t("welcome.example")} sky={{ title: t("welcome.sky") }} ride={{ at: 40, bundles: 3 }} houses={[
         { key: "a", name: "Lantern House", type: "shelter", parts: [{ kind: "done", count: 8 }] },
         { key: "b", name: "Asha Night Shelter", type: "shelter", parts: [{ kind: "done", count: 12 }] },
       ]} />
       <section className="welcome" aria-labelledby="welcome-title">
         <h1 id="welcome-title">{t("welcome.title")}</h1>
-        <p>{t("welcome.text")}</p>
-        <p className="caption">{t("welcome.example")}</p>
+        {children}
+        {!compact && <p>{t("welcome.text")}</p>}
+        {!compact && <p className="caption">{t("welcome.example")}</p>}
       </section>
-    </>
+    </div>
   );
 }
 
