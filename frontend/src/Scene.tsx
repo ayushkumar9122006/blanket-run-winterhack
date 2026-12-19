@@ -35,12 +35,18 @@ function FarBlock({ x }: { x: number }) {
   );
 }
 
+/** The snow hills. On a phone one tile fills the width. On wider screens the tiles repeat, every second one mirrored so
+ *  the hills join, instead of one tile being stretched (see the Stage 7e rules in styles.css). */
 function Ground() {
   return (
-    <svg className="ground" viewBox="0 0 390 74" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <path fill="#d4e6f9" d="M0 22C60 4 120 30 190 18 260 6 320 28 390 12V74H0Z" />
-      <path fill="#f5f9ff" d="M0 50C70 34 130 60 210 48 280 38 330 58 390 46V74H0Z" />
-    </svg>
+    <div className="ground" aria-hidden="true">
+      {[0, 1, 2, 3].map((n) => (
+        <svg key={n} viewBox="0 0 390 74" preserveAspectRatio="none" focusable="false">
+          <path fill="#d4e6f9" d="M0 22C60 4 120 30 190 18 260 6 320 28 390 12V74H0Z" />
+          <path fill="#f5f9ff" d="M0 50C70 34 130 60 210 48 280 38 330 58 390 46V74H0Z" />
+        </svg>
+      ))}
+    </div>
   );
 }
 

@@ -58,7 +58,8 @@ p { margin: 0.5rem 0; }
 .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
 .moon { position: absolute; right: 30px; top: 22px; width: 42px; height: 42px; border-radius: 50%; background: #fffbe9; box-shadow: 0 0 50px 16px #fff6cf55; }
 .far { position: absolute; left: 0; bottom: 54px; width: 2340px; height: 150px; } /* real shape, repeated sideways, never stretched */
-.ground { position: absolute; left: 0; bottom: -1px; width: 100%; height: 88px; z-index: 3; }
+.ground { position: absolute; left: 0; bottom: -1px; width: 100%; height: 88px; z-index: 3; display: flex; overflow: hidden; }
+.ground svg { flex: none; width: 100%; height: 100%; display: block; } /* one tile fills a phone; wider screens repeat it (Stage 7e) */
 .say { position: relative; z-index: 7; padding: 0 20px; margin-right: 76px; color: #fff; font-weight: 700; font-size: 1.05rem; line-height: 1.2; }
 .sky-n { display: block; font: 400 104px/0.8 "Modak", "Baloo 2", sans-serif; color: #fff; margin: 6px 0 -4px; font-variant-numeric: tabular-nums; }
 .tall .sky-n { font-size: 150px; color: var(--lamp); }
@@ -299,3 +300,51 @@ button.choice:active:not(:disabled) { box-shadow: 0 1px 0 var(--ink); }
 /* The two sign-in steps use a smaller sky headline, so the buttons come up the page on a small phone. */
 .short-welcome .sky-title { font-size: 1.7rem; max-width: 100%; margin-top: 2px; }
 .short-welcome .scene { margin-top: 0; }
+
+/* ---------- Stage 7e: tablet and laptop ----------
+   Everything below sits inside a min-width query, so a phone (560px and narrower) gets exactly the rules above.
+   --page is the width of the centred page. The header lines up with it. */
+@media (min-width: 561px) {
+  :root { --page: 720px; --gutter: 28px; }
+  header { padding-inline: max(20px, calc((100% - var(--page)) / 2 + var(--gutter))); }
+  main, main.wide { max-width: var(--page); padding-inline: var(--gutter); }
+  .scene { margin-inline: calc(var(--gutter) * -1); }
+  main > section.scene:first-child { margin-top: 8px; }
+  .scene { border-radius: 24px; }
+  /* the hills repeat, every second tile mirrored so they join; they are never stretched */
+  .ground svg { width: min(100cqw, 400px); }
+  .ground svg:nth-child(even) { transform: scaleX(-1); }
+  /* lines stay short, and forms and main buttons do not run across the whole page */
+  main p, .welcome p, .notice { max-width: 68ch; }
+  form, .chosen-head { max-width: 520px; }
+  main > button:not(.link), main > .go { max-width: calc(50% - 6px); } /* as wide as one card */
+  form > button { max-width: 520px; }
+  /* cards sit side by side where there is room: each is at least as wide as a phone card */
+  ul.cards { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); align-items: start; }
+  .choices { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  button.choice { align-content: start; }
+  .start-note { max-width: var(--page); padding-inline: var(--gutter); }
+}
+
+/* Laptop: the scene stays on the left at about phone width (so the snow and the town are never stretched) and
+   stays in view while the cards, stops and forms scroll on the right. */
+@media (min-width: 960px) {
+  :root { --page: 1180px; --gutter: 32px; --side: 440px; }
+  main, main.wide {
+    display: grid; grid-template-columns: var(--side) minmax(0, 1fr); column-gap: 40px; align-items: start; align-content: start;
+    padding-top: 24px;
+  }
+  main > *, main > .welcome-wrap > :not(.scene) { grid-column: 2; min-width: 0; }
+  .welcome-wrap { display: contents; }
+  main > .scene, main > section.scene:first-child, .welcome-wrap > .scene {
+    grid-column: 1; grid-row: 1 / span 60; position: sticky; top: 16px; margin: 0; border-radius: 24px; align-self: start;
+  }
+  .scene.tall { min-height: 420px; }
+  .short-welcome .scene { min-height: 380px; }
+  .short-welcome .sky-title { font-size: 2.35rem; max-width: 300px; margin-top: 8px; }
+  .welcome { margin-top: 0; }
+  .welcome h1, main > h1:first-of-type { margin-top: 0; }
+  .choices { grid-template-columns: 1fr; }
+  main > button:not(.link), main > .go { max-width: 520px; }
+  main.wide .columns { grid-template-columns: 1fr; }
+}

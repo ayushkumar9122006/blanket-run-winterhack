@@ -103,7 +103,7 @@ export function Problem({ text }: { text: string }) {
 /** `compact` hides the two paragraphs, `short` uses the shorter scene (the sign-in steps, so the buttons come up the page). */
 export function Welcome({ children, compact = false, short = compact }: { children?: ReactNode; compact?: boolean; short?: boolean }) {
   return (
-    <div className={short ? "short-welcome" : undefined}>
+    <div className={short ? "short-welcome welcome-wrap" : "welcome-wrap"}>
       <Scene tall={!short} label={t("welcome.example")} sky={{ title: t("welcome.sky") }} ride={{ at: 40, bundles: 3 }} houses={[
         { key: "a", name: "Lantern House", type: "shelter", parts: [{ kind: "done", count: 8 }] },
         { key: "b", name: "Asha Night Shelter", type: "shelter", parts: [{ kind: "done", count: 12 }] },
