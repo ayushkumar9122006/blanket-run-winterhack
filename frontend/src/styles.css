@@ -348,3 +348,47 @@ button.choice:active:not(:disabled) { box-shadow: 0 1px 0 var(--ink); }
   main > button:not(.link), main > .go { max-width: 520px; }
   main.wide .columns { grid-template-columns: 1fr; }
 }
+
+/* ---------- Stage 7f: a layout that fits every screen ----------
+   Method: CSS zoom on <html>, in steps. Phones and tablets (under 1600px) are not zoomed at all.
+   From 1600px the whole page (scene, houses, cards, text, buttons) is scaled by one factor, so it stays in proportion
+   and vector shapes stay sharp. The factor grows about every 300 to 400px of window width, so the page behind it
+   always lays out at about 1330 to 1590 CSS px wide and never jumps much at one step.
+   Very wide windows (2:1 or wider, like 3440x1440) get a smaller factor so the height still fits.
+   --z repeats the factor for the few places that need it (the full-height page below). */
+:root { --z: 1; }
+@media (min-width: 1600px) { :root { zoom: 1.2; --z: 1.2; } }
+@media (min-width: 1900px) { :root { zoom: 1.4; --z: 1.4; } }
+@media (min-width: 2200px) { :root { zoom: 1.6; --z: 1.6; } }
+@media (min-width: 2500px) { :root { zoom: 1.85; --z: 1.85; } }
+@media (min-width: 2800px) { :root { zoom: 2.05; --z: 2.05; } }
+@media (min-width: 3100px) { :root { zoom: 2.3; --z: 2.3; } }
+@media (min-width: 3400px) { :root { zoom: 2.5; --z: 2.5; } }
+@media (min-width: 3800px) { :root { zoom: 2.75; --z: 2.75; } }
+@media (min-width: 4200px) { :root { zoom: 3.0; --z: 3.0; } }
+@media (min-aspect-ratio: 2/1) and (min-width: 1900px) { :root { zoom: 1.15; --z: 1.15; } }
+@media (min-aspect-ratio: 2/1) and (min-width: 2200px) { :root { zoom: 1.3; --z: 1.3; } }
+@media (min-aspect-ratio: 2/1) and (min-width: 2500px) { :root { zoom: 1.5; --z: 1.5; } }
+@media (min-aspect-ratio: 2/1) and (min-width: 2800px) { :root { zoom: 1.65; --z: 1.65; } }
+@media (min-aspect-ratio: 2/1) and (min-width: 3100px) { :root { zoom: 1.85; --z: 1.85; } }
+@media (min-aspect-ratio: 2/1) and (min-width: 3400px) { :root { zoom: 2.0; --z: 2.0; } }
+@media (min-aspect-ratio: 2/1) and (min-width: 3800px) { :root { zoom: 2.3; --z: 2.3; } }
+@media (min-aspect-ratio: 2/1) and (min-width: 4200px) { :root { zoom: 2.55; --z: 2.55; } }
+
+/* a wider page at laptop size and up; the header lines up with it */
+@media (min-width: 960px) {
+  :root { --page: 1280px; --side: 460px; }
+  .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* four cards as 2 x 2: the first screen fits a laptop */
+  main p, .welcome p, .notice { max-width: 75ch; }
+}
+
+/* The page fills the window height: the footer sits at the bottom when the content is short.
+   (min-height uses --z because the window height is not zoomed but the page is.) */
+@media (min-width: 561px) {
+  #root { display: flex; flex-direction: column; min-height: calc(100dvh / var(--z)); }
+  main, main.wide { flex: 1 0 auto; min-height: 0; width: 100%; }
+  footer { flex: none; }
+}
+@media (min-width: 960px) and (min-height: 860px) { main, main.wide { padding-top: 40px; } } /* tall windows: content sits a little lower */
+/* The start and sign-in pages are short: on a tall window they sit in the middle of the free height, not at the top. */
+@media (min-width: 960px) { main:has(> .short-welcome) { align-content: center; padding-bottom: 24px; } }

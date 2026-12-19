@@ -9,8 +9,8 @@ import { TEXT } from "../src/text.ts";
 const src = (name: string) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
 const withoutComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
-test("nothing is chosen at first: step 1 comes first, and there are exactly three cards in order", () => {
-  assert.deepEqual(CHOICES.map((c) => c.choice), ["volunteer", "org", "admin"]);
+test("nothing is chosen at first: step 1 comes first, and there are exactly four cards in order", () => {
+  assert.deepEqual(CHOICES.map((c) => c.choice), ["volunteer", "shelter", "keeper", "admin"]);
   assert.match(src("App.tsx"), /useState<Choice \| null>\(null\)/);
   assert.doesNotMatch(src("App.tsx"), /useState<Choice \| null>\("/); // never preselected
 });
@@ -23,7 +23,8 @@ test("every card has English and Hindi text", () => {
 
 test("each choice shows the right links", () => {
   assert.deepEqual(linksFor("volunteer"), { signUp: true, applyForm: false, adminNote: false });
-  assert.deepEqual(linksFor("org"), { signUp: false, applyForm: true, adminNote: false });
+  assert.deepEqual(linksFor("shelter"), { signUp: false, applyForm: true, adminNote: false });
+  assert.deepEqual(linksFor("keeper"), { signUp: false, applyForm: true, adminNote: false });
 });
 
 test("admin has no sign-up and no application link, only the note", () => {
@@ -36,18 +37,32 @@ test("Change goes back to step 1 with nothing chosen", () => {
   assert.match(src("App.tsx"), /setChoice\(change\(\)\)/);
 });
 
-test("the mismatch line: only when the real role is on another card, one line per real role", () => {
-  assert.equal(mismatchKey("volunteer", "volunteer"), null);
-  assert.equal(mismatchKey("org", "shelter"), null);
-  assert.equal(mismatchKey("org", "keeper"), null); // a collection point keeper belongs to the second card
-  assert.equal(mismatchKey("admin", "admin"), null);
+test("the four cards use the planned English words, in order", () => {
+  const words = CHOICES.map((c) => [TEXT.en[c.title], TEXT.en[c.hint]]);
+  assert.deepEqual(words, [
+    ["Volunteer", "I carry blankets to shelters"],
+    ["Shelter", "We ask for blankets"],
+    ["Collection point", "We store and hand out blankets"],
+    ["Admin", "Team members only"],
+  ]);
+});
+
+test("the application link opens the existing form and picks nothing: no card is passed to it", () => {
+  const app = withoutComments(src("App.tsx"));
+  assert.match(app, /links\?\.applyForm && <button[\s\S]{0,60}sessionStorage\.setItem\(WANTS_APPLY, "1"\); goTo\("signup"\)/);
+});
+
+test("the mismatch table: 4 cards x 4 real roles. Silent only on the card of the same role", () => {
+  const roles = ["volunteer", "shelter", "keeper", "admin"] as const;
+  for (const card of roles) for (const role of roles) {
+    const expected = card === role ? null : `start.mismatch.${role}`;
+    assert.equal(mismatchKey(card, role), expected, `${card} card, ${role} account`);
+  }
+  // a shelter account on the Collection point card and a keeper account on the Shelter card are mismatches now
+  assert.equal(mismatchKey("keeper", "shelter"), "start.mismatch.shelter");
+  assert.equal(mismatchKey("shelter", "keeper"), "start.mismatch.keeper");
   assert.equal(mismatchKey(null, "shelter"), null); // no choice made (local demo picker): say nothing
   assert.equal(mismatchKey("volunteer", "somethingnew"), null);
-  assert.equal(mismatchKey("volunteer", "shelter"), "start.mismatch.shelter");
-  assert.equal(mismatchKey("admin", "volunteer"), "start.mismatch.volunteer");
-  assert.equal(mismatchKey("org", "volunteer"), "start.mismatch.volunteer");
-  assert.equal(mismatchKey("volunteer", "keeper"), "start.mismatch.keeper");
-  assert.equal(mismatchKey("org", "admin"), "start.mismatch.admin");
 });
 
 test("the mismatch line text", () => {
@@ -69,7 +84,7 @@ test("the choice logic never calls the network, storage, history or the address"
   const saved = new Map(names.map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)]));
   for (const n of names) Object.defineProperty(globalThis, n, { value: spy(n), configurable: true, writable: true });
   try {
-    for (const choice of ["volunteer", "org", "admin"] as const) {
+    for (const choice of ["volunteer", "shelter", "keeper", "admin"] as const) {
       linksFor(choice);
       for (const role of ["volunteer", "shelter", "keeper", "admin"]) mismatchKey(choice, role);
     }

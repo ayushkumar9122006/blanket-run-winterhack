@@ -28,12 +28,16 @@ export class Snow {
   }
 
   size() {
+    // Stage 7f: on a big window the page is zoomed (CSS zoom on <html>). getBoundingClientRect then reports screen pixels,
+    // offsetWidth reports page pixels. Flakes are drawn in page pixels (so they grow with the page) and the picture is
+    // kept at screen resolution (so it stays sharp).
     const box = this.canvas.getBoundingClientRect();
-    const ratio = Math.min(1.5, devicePixelRatio || 1);
-    this.w = box.width;
-    this.h = box.height;
-    this.canvas.width = Math.round(box.width * ratio);
-    this.canvas.height = Math.round(box.height * ratio);
+    const zoom = this.canvas.offsetWidth ? box.width / this.canvas.offsetWidth : 1;
+    const ratio = Math.min(Math.max(1.5, zoom), (devicePixelRatio || 1) * zoom);
+    this.w = this.canvas.offsetWidth;
+    this.h = this.canvas.offsetHeight;
+    this.canvas.width = Math.round(this.w * ratio);
+    this.canvas.height = Math.round(this.h * ratio);
     this.g.setTransform(ratio, 0, 0, ratio, 0, 0);
     const want = Math.min(this.slow ? 60 : 130, Math.round((this.w * this.h) / (this.areaPerFlake * (this.slow ? 2 : 1))));
     while (this.flakes.length < want) this.flakes.push(this.flake(true));
