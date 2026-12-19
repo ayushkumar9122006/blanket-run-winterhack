@@ -12,6 +12,7 @@ import { Go, Scene } from "./Scene";
 import { ChooseRole, ChosenHead } from "./ChooseRole";
 import { CHOICES, change, linksFor, mismatchKey, type Choice } from "./start";
 import { adoptLang, savedChoice, setLang, t, useLang } from "./text";
+import { useBackStep } from "./useBack";
 
 type AuthScreen = "signin" | "signup" | "confirm";
 const WANTS_APPLY = "blanket-run-wants-apply"; // the "We are a shelter or collection point" link, kept across sign-in
@@ -31,7 +32,16 @@ function AuthForms({ onSignedIn, first = "signin" }: { onSignedIn: (chosen: Choi
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const goTo = (next: AuthScreen) => { setAskPassword(next === "confirm" && !password); setScreen(next); };
+  const cameFrom = useRef<AuthScreen>("signin"); // the screen the code screen was opened from, for Back
+  const goTo = (next: AuthScreen) => {
+    if (next === "confirm") cameFrom.current = screen;
+    setAskPassword(next === "confirm" && !password);
+    setScreen(next);
+  };
+  // Stage 7h: Back goes one step back inside the app: code screen to where it came from, sign-up to sign-in, step 2 to step 1.
+  useBackStep("choice", choice !== null && !LocalSignIn, () => { setMessage(""); setBackFromChange(true); setChoice(change()); });
+  useBackStep("signup", screen === "signup" || (screen === "confirm" && cameFrom.current === "signup"), () => { setMessage(""); goTo("signin"); });
+  useBackStep("confirm", screen === "confirm", () => { setMessage(""); goTo(cameFrom.current); });
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
@@ -141,6 +151,7 @@ function Session({ onSignedOut, chosen }: { onSignedOut: () => void; chosen: Cho
     return changed;
   }, []);
 
+  useBackStep("apply", !!profile && applying && profile.role === "volunteer" && !profile.org, () => setApplying(false)); // the form opens over the main screen
   if (!profile) return <main><Problem text={problem} />{!problem && <Placeholder />}{problem && <button className="link" onClick={leave}>{t("auth.signout")}</button>}</main>;
   if (applying && profile.role === "volunteer" && !profile.org) {
     return <Apply onDone={() => { setApplying(false); refresh(); }} onBack={() => setApplying(false)} />;

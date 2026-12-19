@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { addStock, confirmReturn, getMyLoads, getStock, makeLoad, type KeeperLoad, type StockRow } from "./api";
 import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, SignOut, problemText, useAction } from "./ui";
+import { useBackStep } from "./useBack";
 import { LoadLedger } from "./Volunteer";
 import { loadHouse } from "./town";
 import { Go, Scene } from "./Scene";
@@ -45,6 +46,7 @@ export default function Keeper({ name, onSignedOut, roleChanged }: { name: strin
   const [loads, setLoads] = useState<KeeperLoad[]>([]);
   const [problem, setProblem] = useState("");
   const [form, setForm] = useState<"" | "stock" | "load">("");
+  useBackStep("keeper-form", form !== "", () => setForm(""));
 
   const refresh = useCallback(() => backgroundRefresh(async () => {
     const [s, l] = await Promise.all([getStock(), getMyLoads()]);

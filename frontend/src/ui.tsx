@@ -4,6 +4,7 @@ import { HIDDEN, passwordView } from "./password";
 import { Go, Scene } from "./Scene";
 import { ApiError, deleteMe } from "./api";
 import { announce, errorText, setEnglishOnly, t, urgencyName } from "./text";
+import { useBackStep } from "./useBack";
 
 export const ITEM_SIZES: Record<string, string[]> = { blanket: ["single", "double"], jacket: ["child", "S", "M", "L", "XL"] };
 export const URGENCIES = ["tonight", "this_week", "later"] as const;
@@ -149,6 +150,7 @@ export function useNow(every = 1000): number {
 /** A button that asks "are you sure?" first, in plain words, before it does something that cannot be undone. */
 export function Confirm(props: { label: string; question: string; yes: string; keep: string; busy: boolean; onYes: () => void }) {
   const [asking, setAsking] = useState(false);
+  useBackStep(`confirm:${useId()}`, asking, () => setAsking(false)); // Back closes the question and shows the button again
   if (!asking) return <button onClick={() => setAsking(true)}>{props.label}</button>;
   return (
     <div className="row" role="group" aria-label={props.label}>

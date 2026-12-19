@@ -10,6 +10,7 @@ import {
 import { deliverAllOf, loadHouse, ridePosition, runHouses, totalsByKind, type HouseIn } from "./town";
 import { Go, Key, Scene } from "./Scene";
 import { Confirm, DeleteAccount, Field, Placeholder, Problem, SignOut, problemText, useAction, useNow } from "./ui";
+import { useBackStep } from "./useBack";
 import { itemName as itemWord, sizeName, stopStatus, t, timeLeftWords, urgencyName } from "./text";
 import { backgroundRefresh } from "./refresh";
 
@@ -47,6 +48,7 @@ function DeliverForm({ stop, onDelivered, onDone, onBack }: { stop: Stop; onDeli
  *  puts the new number on the button. "Different number" opens the quantity box for a part delivery. */
 function DeliverStop({ stop, onDelivered, onChanged }: { stop: Stop; onDelivered: (run: Run) => void; onChanged: () => void }) {
   const [other, setOther] = useState(false);
+  useBackStep(`deliver:${stop.stop_id}`, other, () => setOther(false)); // Back closes the quantity form
   const { busy, problem, run } = useAction();
   const { stopId, qty } = deliverAllOf(stop);
   if (other) return <DeliverForm stop={stop} onDelivered={onDelivered} onDone={onChanged} onBack={() => setOther(false)} />;
@@ -131,6 +133,7 @@ function RouteCard({ run, notices, onChanged }: { run: Run; notices: Notice[]; o
 
 function MyRun({ run, notices, onChanged, onDelivered }: { run: Run; notices: Notice[]; onChanged: () => void; onDelivered: (run: Run) => void }) {
   const [sure, setSure] = useState(false);
+  useBackStep("release", sure, () => setSure(false));
   const { busy, problem, run: act } = useAction();
   const cannot = useAction();
   const stops = run.stops.filter((s) => s.status !== "CANCELLED");

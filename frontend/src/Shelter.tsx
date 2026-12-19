@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { changeRequest, createRequest, getRequests, type Request } from "./api";
 import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, SignOut, problemText, urgencyOptions, useAction } from "./ui";
+import { useBackStep } from "./useBack";
 import { requestHouse, totalsByKind } from "./town";
 import { Go, Key, Scene } from "./Scene";
 import { itemName, itemTitle, requestStatus, sizeName, t, urgencyName } from "./text";
@@ -32,6 +33,8 @@ function RequestCard({ request, onChanged }: { request: Request; onChanged: () =
   const [sure, setSure] = useState(false);
   const { busy, problem, run } = useAction();
   const live = request.status !== "CANCELLED" && request.status !== "MET";
+  useBackStep(`edit:${request.request_id}`, editing, () => setEditing(false));
+  useBackStep(`cancel:${request.request_id}`, sure && live, () => setSure(false));
   const size = sizeName(request.size_label);
 
   return (
@@ -66,6 +69,7 @@ export default function Shelter({ name, onSignedOut, roleChanged }: { name: stri
   const [requests, setRequests] = useState<Request[] | null>(null);
   const [problem, setProblem] = useState("");
   const [adding, setAdding] = useState(false);
+  useBackStep("new-request", adding, () => setAdding(false));
 
   const refresh = useCallback(() => backgroundRefresh(async () => { setRequests((await getRequests()).requests); setProblem(""); },
     roleChanged, (error) => setProblem(problemText(error))), [roleChanged]);
