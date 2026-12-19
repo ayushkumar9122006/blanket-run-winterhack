@@ -53,6 +53,8 @@ export class ApiError extends Error {
 // The local build talks to the page's own address (scripts/local.py serves both). The AWS build uses the API Gateway address.
 const apiBase = import.meta.env.MODE === "localdev" ? "" : import.meta.env.VITE_API_URL;
 
+export const CALL_TIMEOUT_MS = 20000; // API Gateway itself gives up after 30 seconds
+
 const keys: KeyBook = new Map(); // see idempotency.ts: kept after a network failure or a 5xx, dropped after any other answer
 
 // Set while an account is being deleted. From then on no call leaves this page (not even the 5-second refresh), so a
@@ -65,12 +67,22 @@ async function send<T>(method: string, path: string, body?: unknown, evenIfStopp
   if (mockMode) return mockCall(method, path, body) as Promise<T>;
   const token = await accessToken();
   if (!token) throw new ApiError(401, "NO_TOKEN", "Please sign in again.");
+  // A call that never answers must not leave a button on "Please wait" for ever: after CALL_TIMEOUT_MS it counts as a
+  // network failure (the same calm message, and the same Idempotency-Key is used when the person tries again).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
   const call = (extra: Record<string, string>) => fetch(`${apiBase}${path}`, {
-    method, headers: { Authorization: `Bearer ${token}`, ...extra }, body: body === undefined ? undefined : JSON.stringify(body),
+    method, headers: { Authorization: `Bearer ${token}`, ...extra }, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal,
   });
-  const reply = method === "GET" ? await call({}) : await sendWithKey(keys, actionId(method, path, body), newId,
-    (key) => call({ "Content-Type": "application/json", "Idempotency-Key": key }));
-  const data = await reply.json().catch(() => ({}));
+  let reply: Response;
+  let data: any;
+  try {
+    reply = method === "GET" ? await call({}) : await sendWithKey(keys, actionId(method, path, body), newId,
+      (key) => call({ "Content-Type": "application/json", "Idempotency-Key": key }));
+    data = await reply.json().catch(() => ({}));
+  } finally {
+    clearTimeout(timer);
+  }
   if (!reply.ok) {
     const error = data?.error;
     throw new ApiError(reply.status, error?.code ?? "ERROR", error?.message ?? "Something went wrong. Try again.");

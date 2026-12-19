@@ -1,0 +1,26 @@
+{
+ "561": {
+  "sceneTop": 84,
+  "sceneLeft": 0,
+  "sceneW": 561,
+  "headerBottom": 68
+ },
+ "768": {
+  "sceneTop": 84,
+  "sceneLeft": 24,
+  "sceneW": 720,
+  "headerBottom": 68
+ },
+ "1024": {
+  "sceneTop": 143,
+  "sceneLeft": 32,
+  "sceneW": 460,
+  "headerBottom": 68
+ },
+ "1280": {
+  "sceneTop": 194,
+  "sceneLeft": 32,
+  "sceneW": 460,
+  "headerBottom": 68
+ }
+}

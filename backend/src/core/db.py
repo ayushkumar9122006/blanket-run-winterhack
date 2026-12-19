@@ -196,7 +196,14 @@ def run(db, log_id, build, view):
         if log_id and get(db, "AuditLog", log_id=log_id):
             return view()
         try:
-            tx = build(log_id)
+            try:
+                tx = build(log_id)
+            except RuleError:
+                # The first call with this key may have finished after the check above and before build read the data.
+                # Then the rule fails only because that call already did the work: this is a repeat, not an error.
+                if log_id and get(db, "AuditLog", log_id=log_id):
+                    return view()
+                raise
             if tx is None:
                 return view()
             tx.commit()

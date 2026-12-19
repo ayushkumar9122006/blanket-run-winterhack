@@ -14,7 +14,7 @@ function slowDevice(): boolean {
 }
 
 export class Snow {
-  private g: CanvasRenderingContext2D;
+  private g: CanvasRenderingContext2D | null; // null when the browser gives no 2D drawing: the page then simply has no snow
   private w = 0;
   private h = 0;
   private flakes: Flake[] = [];
@@ -23,11 +23,12 @@ export class Snow {
   visible = true;
 
   constructor(private canvas: HTMLCanvasElement, private areaPerFlake = 1400) {
-    this.g = canvas.getContext("2d")!;
+    this.g = canvas.getContext("2d");
     this.size();
   }
 
   size() {
+    if (!this.g) return;
     // Stage 7f: on a big window the page is zoomed (CSS zoom on <html>). getBoundingClientRect then reports screen pixels,
     // offsetWidth reports page pixels. Flakes are drawn in page pixels (so they grow with the page) and the picture is
     // kept at screen resolution (so it stays sharp).
@@ -53,6 +54,7 @@ export class Snow {
   /** One frame. `dt` is the time since the last frame, in 60-per-second frames. */
   draw(dt: number) {
     const g = this.g;
+    if (!g) return;
     g.clearRect(0, 0, this.w, this.h);
     this.wind += (0.25 - this.wind) * 0.018 * dt; // a gust dies down by itself
     g.fillStyle = "#fff";
@@ -75,6 +77,7 @@ export class Snow {
 
   private crystal(s: Flake) {
     const g = this.g;
+    if (!g) return;
     const R = s.r * 2;
     g.beginPath();
     for (let a = 0; a < 6; a++) {
@@ -117,6 +120,7 @@ if (typeof document !== "undefined") {
 /** Start snow on a canvas. Returns the Snow (for a gust) and a function that stops it. */
 export function startSnow(canvas: HTMLCanvasElement, areaPerFlake?: number): { snow: Snow; stop: () => void } {
   const snow = new Snow(canvas, areaPerFlake);
+  if (!canvas.getContext("2d")) return { snow, stop: () => undefined }; // nothing to draw on: no snow, no observers
   const still = calm();
   if (still) snow.draw(0); // reduced motion: still snow, drawn once
   const resized = new ResizeObserver(() => { snow.size(); if (still) snow.draw(0); });

@@ -41,6 +41,8 @@ h2 { font-size: 1.25rem; }
 h3 { font-size: 1.08rem; }
 main > h1:first-child, main > section:first-child, .scene + h1, .town-key + h1 { margin-top: 0.6rem; }
 main > section.scene:first-child { margin-top: -16px; } /* only the first thing on the page: the sky starts right under the header */
+/* The start and sign-in pages wrap their sky in a div (welcome-wrap), so the rule above does not match them. Phones only: from 561px the rules below decide. */
+@media (max-width: 560px) { main > .welcome-wrap:first-child > .scene:first-child { margin-top: -16px; } }
 li > h2:first-child, li > h3:first-child, section > h2:first-child, form > h2:first-child { margin-top: 0; }
 p { margin: 0.5rem 0; }
 .big { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 0.15em; }
@@ -134,7 +136,7 @@ button.go .cap { position: absolute; left: -3px; top: -9px; width: calc(100% + 6
 .bit { position: absolute; top: 0; width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0d215266; }
 button.link {
   display: block; background: none; border: 0; box-shadow: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px;
-  font-weight: 500; min-height: 44px; padding: 8px 0; margin: 4px 0; text-align: start;
+  font-weight: 500; min-height: 44px; min-width: 44px; padding: 8px 0; margin: 4px 0; text-align: start;
 }
 button.link.small { font-size: 0.95rem; margin: 2px 0 0; }
 button.link.quiet { width: 100%; text-align: center; padding-top: 14px; }
@@ -160,7 +162,7 @@ section.cards { margin-bottom: 12px; }
 .cards.stock > li { display: flex; align-items: baseline; gap: 6px; }
 
 /* Load card: big quantity, from, to, distance, urgency */
-.load-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.load-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; } /* wraps only when the text is very large */
 .load-top h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
 .load-top .big { font-size: 2.4rem; }
 .urgency { flex: none; font-size: 0.85rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 2px solid var(--ink); color: var(--ink); white-space: nowrap; }
@@ -201,7 +203,7 @@ section.cards { margin-bottom: 12px; }
 .lamp > .node { background: linear-gradient(#fff0b8, var(--lamp)); box-shadow: 0 0 12px 3px #ffc243aa, inset 0 0 0 2px #a86500; }
 .lamp > .node::after { border-color: var(--ink); }
 .next > .node { background: var(--ice); box-shadow: inset 0 0 0 3px var(--ink); }
-.offered > .node { background: #ff5f9c; box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px var(--berry); color: #fff; }
+.offered > .node { background: #ff5f9c; box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px var(--berry); color: var(--ink); } /* dark number: white on this pink was 2.9:1 */
 .stop-body { padding: 6px 0 0; }
 .stop-body strong { font-size: 1.2rem; }
 .passed .stop-body { opacity: 0.85; }

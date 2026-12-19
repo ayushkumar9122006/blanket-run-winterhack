@@ -21,7 +21,7 @@
 | AWS SAM CLI, AWS CLI | Apache-2.0 | Deploying the stack (tools, not shipped) |
 | DynamoDB Local (Docker image, or the jar run with Java) | AWS terms (to be confirmed in Stage 8), local use only, not shipped | Concurrency tests and `scripts/local.py` |
 | Python standard library `http.server` | PSF | The local server in `scripts/local.py` (no web framework) |
-| Playwright for Python | Apache-2.0 | Records the demo video with `scripts/record_demo.py`, and makes the app icons once with `scripts/make_icons.py` (tools, not shipped; the icon PNGs are committed) |
+| Playwright for Python | Apache-2.0 | Records the demo video with `scripts/record_demo.py`, makes the app icons once with `scripts/make_icons.py`, and runs the Stage 7g browser checks `scripts/check_ui.py` (tools, not shipped; the icon PNGs are committed) |
 | ffmpeg | GPL-2.0 or later (the build used here is a GPL build) | Joins the recorded frames into the demo MP4 (a recording tool, not shipped) |
 | pip-audit | Apache-2.0 | Stage 7 check of the Python dependencies (a tool, not shipped) |
 | gitleaks | MIT | Stage 7 secret scan of the whole git history (a tool, not shipped) |
