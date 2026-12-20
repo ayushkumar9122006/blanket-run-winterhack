@@ -9,7 +9,7 @@ unclear or looks wrong, ask before you build.
 - End each stage with: tests run and their real results, one commit named `Stage N: <result>`,
   the branch pushed, and a short summary in simple English. Then stop.
 - A team member reviews and merges the pull request. Merging is the team's approval.
-- Update the progress list in `README.md` in every stage.
+- Update the progress list in `docs/PROGRESS.md` in every stage.
 - Never say something works unless you ran it. If a test was skipped, say so.
 
 ## AWS

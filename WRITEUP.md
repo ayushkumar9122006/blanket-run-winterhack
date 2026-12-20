@@ -47,7 +47,7 @@ Every test that writes data checks both. Nothing may go negative.
 
 **Tested locally:** backend 198 tests on DynamoDB Local (no mocks), including 20 volunteers racing for one load, 20 rounds; frontend 90 tests; browser checks `check_api.py`, `check_ui.py`, `check_back.py` and `check_refresh.py`.
 
-**Not finished:** the full test run on the live site. The race, 20 to 8, delivery and admin were tested locally only.
+**Live full story:** on 20 Dec 2026 the team ran the whole story on the live site with two devices (two volunteers claim at once, shelter cuts 20 to 8, route change, deliver 8 and 12, admin shows 20). Result: pass, as reported by the team. The 20-round race test (20 volunteers) was run on DynamoDB Local only.
 
 **Not tested:** a real phone, Safari, Firefox. At browser zoom 200% (a 180 px layout) one screen is a little too wide. Cognito's built-in email has a small daily limit, so judges who sign up may be affected. Screens poll: they update within about 2 seconds (15 when hidden), not in real time. It is an installable web app (Add to Home Screen) and needs internet.
 

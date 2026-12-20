@@ -69,7 +69,7 @@ Everything except Amplify Hosting is defined in `template.yaml` (AWS SAM) and de
 ## What we tested and what we did not
 - **Tested locally:** 198 backend tests on DynamoDB Local (no mocks, including the claim race), 90 frontend tests, and browser checks in Chromium (`scripts/check_api.py`, `check_ui.py`, `check_back.py`, `check_refresh.py`).
 - **Live:** a team member checked the stack, the seed data, the demo volunteer's load of 20, a new volunteer's own-email sign-up and the security tags. The backend was redeployed on 20 Dec 2026.
-- **Not finished:** the full test run against the live site.
+- **Live full story:** on 20 Dec 2026 the team ran the whole story on the live site with two devices (two volunteers claim at once, shelter cuts 20 to 8, route change, deliver 8 and 12, admin shows 20). Result: pass, as reported by the team. The 20-round race test (20 volunteers) was run on DynamoDB Local only.
 - **Not tested:** a real phone, Safari, Firefox.
 - **Known limits:** Amplify cannot send X-Frame-Options, frame-ancestors or Permissions-Policy for a static site. Cognito's built-in email has a small daily limit. No donor accounts, notifications or GPS yet. The Hindi text was drafted by Claude Code and still needs a teammate's check.
 
@@ -94,7 +94,7 @@ It opens the site at `http://localhost:8080` with a picker of invented demo user
 - [docs/SECURITY.md](docs/SECURITY.md): security checks and real results
 - [docs/PROGRESS.md](docs/PROGRESS.md): the full stage list
 
-Built in stages 0 to 8b, see [docs/PROGRESS.md](docs/PROGRESS.md).
+Built in stages 0 to 8c, see [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Licence
 MIT. See [LICENSE](LICENSE).
