@@ -178,9 +178,7 @@ python3 scripts/seed.py --stack blanket-run --profile blanket-tools
 It asks you for a demo password, twice. Choose one with 10 or more characters, with a lower case letter, an
 upper case letter and a number. It is not shown and not saved anywhere. It is used for all demo users.
 
-It makes these sign-ins (all invented; `example.com` cannot receive mail): `demo.admin@example.com`,
-`demo.keeper@example.com`, `demo.lantern@example.com`, `demo.asha@example.com`, `demo.riverside@example.com`,
-`demo.volunteer1@example.com` and `demo.volunteer2@example.com`. It also puts one load of 20 double blankets
+It makes invented demo sign-ins for an admin, a keeper, three shelters and two volunteers. The script prints them, so they are not listed here. It also puts one load of 20 double blankets
 at Gandhi Maidan and three shelter requests (20, 12 and 5) in Kankarbagh, Rajendra Nagar and Boring Road.
 Running it again is safe.
 
@@ -223,8 +221,8 @@ Replace the address with yours.
 
 ## 8. Test on a phone
 1. Open the Amplify address. You should see **Sign in** and, at the bottom, "Prototype with simulated shelters and volunteers."
-2. Sign in as `demo.volunteer1@example.com` with the demo password. You should see "20 blankets, double" with
-   the shelter name and distance. The list refreshes by itself every 5 seconds.
+2. Sign in as the first demo volunteer (the seed script printed it) with the demo password. You should see "20 blankets, double" with
+   the shelter name and distance. The list refreshes by itself every 2 seconds.
 3. Optional: **New here? Create an account**, use your own email, and type the code Cognito emails you. Cognito's
    built-in email allows only 50 messages a day, so use the demo users for demos. A new account is always a volunteer.
 

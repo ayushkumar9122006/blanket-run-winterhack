@@ -6,10 +6,47 @@ shelter's need changes while a volunteer is on the road.
 
 Built for Winter Hacks 2026 (WeMakeDevs x AWS Builder Center).
 
+**Live site:** https://blanket-run-winterhack.amplify.app (an installable web app: Add to Home Screen; it needs internet)
+
 > Prototype with simulated shelters and volunteers. All names are invented. There are no real users,
 > deliveries or measured shortages.
 
+## Try it
+1. Open the live site and choose **Volunteer**, then **New here? Create an account**.
+2. Use your own email. Cognito emails you a code; type it in. A new account is always a volunteer. Cognito's
+   built-in email has a small daily sending limit, so if no code arrives, try again later.
+3. You will see the loads that match a shelter's open need. Claim one, and "My run" shows your stops.
+
+Shelters and collection points use **We are a shelter or collection point** (an application the admin approves).
+Admin accounts are made only by the seed script, never in the app. Demo accounts and their password are not
+published here. Screens update by themselves within about 2 seconds (15 seconds when the page is hidden).
+
+## What it looks like
+All three pictures are simulated data. The start page is the built site with dummy sign-in settings (nothing is sent
+to AWS). The other two are from local mode (`python3 scripts/local.py`).
+
+| Start page | Volunteer: "Your route changed" | Admin after the story: 20 delivered |
+| --- | --- | --- |
+| ![Start page with four cards](docs/img/start-page.png) | ![Volunteer screen: Lantern House cut its need from 20 to 8](docs/img/volunteer-route-changed.png) | ![Admin dashboard: 20 delivered](docs/img/admin-dashboard.png) |
+
+## How it fits together
+```mermaid
+flowchart LR
+  B["Browser (React app)"] -->|"static files"| AM["Amplify Hosting"]
+  B -->|"sign in"| CG["Cognito"]
+  B -->|"HTTPS + token"| AG["API Gateway HTTP API<br/>(JWT authorizer)"]
+  AG --> L["8 Lambda functions<br/>(Python 3.12, arm64)"]
+  L --> D[("8 DynamoDB tables")]
+  S["EventBridge Scheduler<br/>(every 5 minutes)"] --> SW["sweeper Lambda"]
+  SW --> D
+  L -. logs .-> CW["CloudWatch<br/>(logs, one alarm)"]
+```
+Everything except Amplify Hosting is defined in `template.yaml` (AWS SAM) and deployed to ap-south-1 with one
+`sam deploy`. Amplify builds the website from the `main` branch. The write-up has the claim rules and the two
+equations that must always hold: `WRITEUP.md`.
+
 ## Documents
+- `WRITEUP.md`: the write-up for the judges, with every library and its licence.
 - `PLAN.md`: what we build and the rules. This is the source of truth.
 - `docs/API.md`: the API contract.
 - `CLAUDE.md`: working rules for Claude Code.
@@ -26,6 +63,8 @@ Built for Winter Hacks 2026 (WeMakeDevs x AWS Builder Center).
 | `docs` | API contract, deploy steps, diagram |
 
 ## Running it
+On your own computer, with no AWS and no account: `python3 scripts/local.py` (needs Python 3.12 and Docker or Java, see `docs/LOCAL.md`). It starts DynamoDB Local, the real Lambda handlers and the website on `http://localhost:8080`, with a picker of invented demo users.
+
 Backend rules and tests (Stage 1). The tests use DynamoDB Local in Docker, never a mock, and never
 touch AWS: they replace any AWS keys in the environment with dummy ones.
 
@@ -84,7 +123,14 @@ licences are listed in `WRITEUP.md`.
 - [~] Stage 7h. The phone Back gesture (quality stage, asked for by the team). Back (button or swipe) now goes one step back inside the app instead of leaving it. Every screen that opens over another adds one browser history entry (`history.pushState`) and the `popstate` event closes it: sign-in step 2 to step 1, sign-up, the code screen (back to where it came from), the application form (also when it opens by itself after sign-up), the delete-account, release, cancel-request and "can't do this / can't deliver" questions, the deliver-another-number form, new request, change the number, and the keeper's two forms. The first screen (start step 1, or the main screen after sign-in) is left as normal. After sign-in the start steps are removed from the history, so Back never shows the sign-in form; after sign-out the main screen is gone and Back shows nothing of the earlier user. A reload in the middle of a step goes back to the first screen. The rules are plain functions in `frontend/src/back.ts` (15 new tests, no browser calls); `frontend/src/useBack.ts` is the only file that touches the history. The history entry holds only `{ step, depth }` (a screen name and a count): never a choice, email, role or any data, and the address does not change. No new package, no change to the CSP, the 4 cards, the layout, the API or auth. Checked: frontend tests (75), tsc, build, backend tests (198); `scripts/check_back.py` (new, 93 checks in Chromium on the built site, with the sign-in done through the app's own screens and Cognito and the API answered by the script) and, run again, `check_api.py` (149 PASS) and `check_ui.py` (146 PASS, the same 3 NOT RUN as Stage 7g); 0 CSP violations. With the hook switched off on purpose, 10 of the `check_back.py` start checks fail. Not checked: a real phone's Back gesture, the installed app, Safari and Firefox (Chromium only), real Cognito, the live AWS site. Chromium skips history entries added without a recent tap; every step is opened by a tap, but the sign-up code screen opens after a network call, so the first real-phone check should be sign-up then Back. Not deployed (a team member deploys, checks on a real phone, then ticks this)
 - [~] Stage 7i. General start page (tiny polish, asked for by the team). The start and sign-in picture no longer shows the two named buildings "Lantern House" and "Asha Night Shelter" (they read as if the app were for two places only): the buildings are now labelled "Shelter" and "Night shelter", and the badge that said "20 Delivered" now says "Example: 20 delivered" (also in the picture's screen-reader text), in English and Hindi. Text and labels only: a small `example` flag on `Scene` and `Key` (used only by `Welcome`) and five lines in `text.ts`; the Hindi ("शेल्टर", "रैन बसेरा", "उदाहरण: {n} पहुँचाए") is drafted by Claude Code and a teammate must check it. Screens after sign-in keep the names and numbers from the data; the footer sentence, layout, 4 cards, CSP and Back behaviour are unchanged. Checked: 5 new frontend tests (80 in all), tsc and the build; in Chromium on the built dummy-settings site at 360, 390, 768 and 1440 px, English and Hindi, sign-in steps 1 and 2: no sideways scroll, the right labels and badge, no building names, 0 CSP violations; screenshots `docs/screens/stage7i-start-360.png` and `-1440.png`; the Stage 7h `check_back.py` again: 93 of 93 PASS. Not re-run: `check_api.py` and `check_ui.py` (no API or after-sign-in screen changed). Not deployed
 - [~] Stage 7j. Faster refresh (small stage, asked for by the team). A change made by someone else used to show up to 5 seconds late. The five screens (Volunteer, Shelter, Keeper, Admin and the session in `App.tsx`) now use one hook, `usePace` (`frontend/src/usePace.ts`), instead of five `setInterval` timers. The rules are plain code in `frontend/src/pace.ts` (no browser calls, tested with a fake clock): refresh every 2 seconds while the page is visible and every 15 seconds while it is hidden; at once when the page is shown again, on window focus and when the network returns; never two refreshes of a screen at the same time; after an error the wait grows 4, 8, 10 seconds (10 at most) and goes back to 2 seconds after one success; stopped on sign-out and for good while an account is being deleted. `backgroundRefresh` now says whether the refresh worked. Still polling, as PLAN.md says (no WebSockets); no new package, no AWS, API or design change; the CSP, the Back behaviour and the 4 cards are unchanged. Cost to know: a screen asks for data 2.5 times as often as before (an open volunteer page makes about 4 calls every 2 seconds). Checked: frontend tests (90, 15 new), tsc, build, backend tests (198); `scripts/check_refresh.py` (new, 39 checks in Chromium on `scripts/local.py`): about 2 s between calls, about 15 s hidden, at once on visible, focus and online, never two calls at the same time (answers held for 3 seconds), the back-off, no call after sign-out, and a number being typed or an open "are you sure?" question is not touched by a refresh. Cases: a shelter raising 20 to 30 is accepted, the volunteer's card keeps "I delivered 20 here", the server shows needed 30, reserved 20, open 10, and both equations hold; a shelter cutting 20 to 8 shows the volunteer's route-change card in 1.3 to 1.4 seconds (three rounds), equations hold. No bug found, nothing fixed in the app. Also run again: `check_back.py` 93 of 93, `check_ui.py` 146 PASS, 0 FAIL, the same 3 NOT RUN as Stage 7g. Two `check_ui.py` checks assumed the old 5-second timing and were updated: the stale-page delete check now blocks its own refresh to stay stale, and "API back" now waits 10 seconds (the longest wait after errors). Not tested: a real phone, a phone that is asleep or has the browser in the background (timers may be paused by the system; the page refreshes at once when it is shown again, but that is only tested with simulated events), Safari and Firefox, the live AWS site. Not deployed
-- [ ] Stage 8. Submit
+- [~] Stage 8. Write-up, README and video clips. `WRITEUP.md` rewritten (under 900 words, with every library and licence), this README (live address, how to try it, picture, diagram, status), three screenshots in `docs/img`, and `docs/DEPLOY.md` no longer lists the demo sign-ins. Three silent video clips (intro, AWS, end) are made by `scripts/make_clips.py` and kept outside git. The demo video itself, the submission form and the full live test run are not done yet (the team does them)
+
+## Status (honest)
+- **Live:** deployed in ap-south-1 with one `sam deploy`; the site is on Amplify Hosting. A team member checked the stack, the seed, the demo volunteer's load of 20, a new volunteer's own-email sign-up, and the security tags on the page. The backend was redeployed on 20 Dec 2026 with the final code.
+- **Tested locally:** backend 198 tests on DynamoDB Local (no mocks); frontend 90 tests; browser checks `scripts/check_api.py`, `check_ui.py`, `check_back.py` and `check_refresh.py`.
+- **Not finished:** the full test run against the live site.
+- **Not tested:** a real phone, Safari, Firefox. Not built: donor accounts, notifications, GPS (next steps).
+- **Limits:** the new Amplify cannot send X-Frame-Options, frame-ancestors or Permissions-Policy for a static site (the CSP is in a `<meta>` tag instead). Cognito's built-in email has a small daily limit. At browser zoom 200% on a 180 px layout one screen is a little too wide.
 
 ## Licence
 MIT. See `LICENSE`.

@@ -1,65 +1,66 @@
 # Blanket Run: write-up
 
-(Started in Stage 2. The full write-up comes in Stage 8.)
+Winter Hacks 2026 (WeMakeDevs x AWS Builder Center). Live: https://blanket-run-winterhack.amplify.app
 
-## Tools and libraries
+## The problem
+In winter, donated blankets sit in one place while a shelter elsewhere runs short. Volunteers move them, and two things go wrong: two volunteers take the same bundle, or a shelter's need changes while someone is already driving. Then a shelter is promised blankets that do not exist. Blanket Run is for volunteer groups, shelters, collection points and their admin. It keeps counts right.
 
-| Name | Licence | Used for |
-| --- | --- | --- |
-| Claude Code (Anthropic) | Commercial tool | Wrote and reviewed code with the team. A team member reviews and merges every change |
-| boto3 | Apache-2.0 | Backend, DynamoDB and seed script |
-| pytest | MIT | Backend tests only |
-| PyYAML | MIT | Backend tests only (reads `template.yaml` to check IAM roles) |
-| Node.js built-in test runner (`node:test`) | MIT (part of Node.js) | Frontend test for the Idempotency-Key rule, no extra package |
-| Playwright | Apache-2.0 | Phone-size screenshots of mock screens, and the Stage 7 and 7c browser runs with the CSP on (not in the repo) |
-| React, React DOM | MIT | Frontend |
-| Vite, @vitejs/plugin-react | MIT | Frontend build |
-| TypeScript | Apache-2.0 | Frontend |
-| amazon-cognito-identity-js (6.x) | Apache-2.0 | Sign-in from the browser |
-| @fontsource/baloo-2 (Baloo 2 by Ek Type) | SIL Open Font License 1.1 | All text, English and Hindi. Self-hosted: two weights, Latin and Devanagari, served from our own site |
-| @fontsource/modak (Modak by Ek Type) | SIL Open Font License 1.1 | Only the big number in the sky. Self-hosted, Latin digits 0-9 only (the number uses 0-9 in Hindi too) |
-| AWS SAM CLI, AWS CLI | Apache-2.0 | Deploying the stack (tools, not shipped) |
-| DynamoDB Local (Docker image, or the jar run with Java) | AWS terms (to be confirmed in Stage 8), local use only, not shipped | Concurrency tests and `scripts/local.py` |
-| Python standard library `http.server` | PSF | The local server in `scripts/local.py` (no web framework) |
-| Playwright for Python | Apache-2.0 | Records the demo video with `scripts/record_demo.py`, makes the app icons once with `scripts/make_icons.py`, and runs the Stage 7g browser checks `scripts/check_ui.py` (tools, not shipped; the icon PNGs are committed) |
-| ffmpeg | GPL-2.0 or later (the build used here is a GPL build) | Joins the recorded frames into the demo MP4 (a recording tool, not shipped) |
-| pip-audit | Apache-2.0 | Stage 7 check of the Python dependencies (a tool, not shipped) |
-| gitleaks | MIT | Stage 7 secret scan of the whole git history (a tool, not shipped) |
-| cfn-lint | MIT-0 | Stage 7 check of `template.yaml` (a tool, not shipped) |
+## What it does
+The demo story (invented shelters in Patna):
+1. A collection point has one load of 20 blankets. A shelter needs 20.
+2. Two volunteers tap Claim at the same moment. One wins. The other is calmly told the load is taken.
+3. While the winner is driving, the shelter cuts its need from 20 to 8.
+4. Within about 2 seconds her screen says "Your route changed" and offers the other 12 to a second shelter. She accepts.
+5. She delivers 8, then 12. The admin page shows 20 delivered, and the ledger adds up: 8 + 12 = 20.
 
-All shelters, collection points and volunteers are simulated. There are no real users or deliveries.
+Volunteers sign up themselves. Shelters and collection points apply and an admin approves. Admins are made only by a script. Donor accounts are not built.
 
-## Security policy on the live site
+## AWS services
+- **Amplify Hosting:** the React website, built from the `main` branch of this repo.
+- **Cognito:** email sign-in.
+- **API Gateway (HTTP API):** one JWT authorizer checks every call.
+- **Lambda:** 8 functions (Python 3.12, arm64), one IAM role each.
+- **DynamoDB:** 8 on-demand tables.
+- **EventBridge Scheduler:** runs a sweeper every 5 minutes (frees old claims, expires old offers).
+- **CloudWatch:** logs and one alarm.
 
-The live site is on the new AWS Amplify, which ignores `customHttp.yml`: a static single-page site there cannot set
-response headers. Amplify itself sends HSTS and `X-Content-Type-Options: nosniff`. Since Stage 7c, the built
-`index.html` carries our Content-Security-Policy and a no-referrer policy as `<meta>` tags, taken at build time from
-`customHttp.yml` so there is one source. The site does not send `X-Frame-Options`, `frame-ancestors` or a
-Permissions-Policy: those work only as response headers, so another site could show ours in a frame. The meta tags
-were checked in Chromium on a local copy of the build. They have not been checked on the live site yet. Details:
-`docs/SECURITY.md` section 7. No new library was added for this.
+`template.yaml` (AWS SAM) defines all but Amplify. One `sam deploy` in ap-south-1 builds it.
 
-## Choose who you are before sign-in
+## How a claim works
+A claim is one DynamoDB transaction: the load goes AVAILABLE to CLAIMED, the need is reserved on each matched request, the stops are created, the volunteer's "active load" is set only if it is empty, and an audit entry is written. Each change has a version condition, so if anyone changed the same item first, the whole transaction fails and nothing is half done. A conflict is re-read and retried up to 4 times, then the caller gets 409. Every write carries an Idempotency-Key; the audit id is made from the user and that key, so the same call sent twice counts once.
 
-The start page asks "I am a..." (Volunteer, Shelter or collection point, Admin) before it shows the sign-in form. This
-is only a screen choice: it is kept in the page's memory and never sent to the server, a header, storage or the address.
-The server alone decides the role after sign-in. If the real role is on another card, the right screen opens with one
-calm line. Admin accounts cannot be created in the app. The Hindi on this page was drafted by Claude Code and still needs
-a teammate's check. No new library was added. Details: `docs/SECURITY.md` section 8.
+## Two things that must always be true
+- Load: `size = delivered + assigned + unassigned + returned`
+- Request: `needed = delivered + reserved + open`
 
-## Installable web app
+Every test that writes data checks both. Nothing may go negative.
 
-Blanket Run is an installable web app (Add to Home Screen), needs internet, not an app-store app. It has a web app
-manifest and icons, but no service worker and no offline mode, on purpose: the counts of blankets must always be live,
-so an old copy must never be shown. It does not work offline. No new library was added for this or for the
-show-password button.
+## Security and privacy
+- The server decides role, status and ownership on every call. The start page's card choice is only a screen choice and is never sent.
+- No phone numbers, documents, photos or volunteer locations are collected, and nothing about people who receive blankets. History uses a random reference, not the Cognito id or email.
+- The page carries a strict Content-Security-Policy and a no-referrer policy as `<meta>` tags.
+- Honest limit: Amplify sends HSTS and nosniff itself, but the new Amplify cannot send X-Frame-Options, frame-ancestors or Permissions-Policy for a static site. So another site could frame ours.
+- All shelters, collection points and volunteers are simulated. There are no real users, deliveries or measured shortages. The named demo shelters appear only after sign-in, as simulated data.
 
-## Snowy night design
+## Tested and not tested
+**Checked live by a team member:** the stack deployed and the seed ran; the demo volunteer saw the load of 20; a new volunteer made an account with their own email and signed in; the CSP and referrer tags are on the page. The backend was redeployed on 20 Dec 2026 with the final code.
 
-The look follows a design reference (a snowy night town) that was made with Claude, directed by the team. Its colours, fonts, town, snow and animations were adapted into the app with Claude Code. The snow is a winter theme, not real Patna weather. The town draws the server's real numbers: one window is one blanket, up to 40 windows; above that, each window stands for about N blankets and the page says so.
+**Tested locally:** backend 198 tests on DynamoDB Local (no mocks), including 20 volunteers racing for one load, 20 rounds; frontend 90 tests; browser checks `check_api.py`, `check_ui.py`, `check_back.py` and `check_refresh.py`.
 
-## Hindi text
+**Not finished:** the full test run on the live site. The race, 20 to 8, delivery and admin were tested locally only.
 
-The Hindi on the sign-in, volunteer and shelter screens was drafted by Claude Code in simple everyday words. It is all in
-`frontend/src/text.ts`. A Hindi speaker on the team must read and correct it before the video. Admin and keeper
-screens are English only. No new library was added in Stage 6.
+**Not tested:** a real phone, Safari, Firefox. At browser zoom 200% (a 180 px layout) one screen is a little too wide. Cognito's built-in email has a small daily limit, so judges who sign up may be affected. Screens poll: they update within about 2 seconds (15 when hidden), not in real time. It is an installable web app (Add to Home Screen) and needs internet.
+
+Next steps: donor pledges, notifications, GPS.
+
+## Built with Claude Code
+Claude Code wrote and reviewed the code with the team, one stage at a time. A team member merged every change. The Hindi is drafted by Claude Code and needs a teammate's check.
+
+## Tools and libraries (licence)
+- boto3 (Apache-2.0); pytest, PyYAML (MIT, tests only)
+- React, React DOM, Vite, @vitejs/plugin-react (MIT); TypeScript (Apache-2.0); amazon-cognito-identity-js (Apache-2.0)
+- Baloo 2 and Modak fonts, @fontsource (SIL OFL 1.1), self-hosted
+- AWS SAM CLI, AWS CLI (Apache-2.0), cfn-lint (MIT-0): deploy and checks, not shipped
+- DynamoDB Local: the Amazon DynamoDB Local License Agreement (not open source; personal and limited use with AWS). We run it for tests only; we never ship it.
+- Playwright for Python (Apache-2.0, dev-only) and ffmpeg (GPL): browser checks, screenshots, clips
+- pip-audit (Apache-2.0), gitleaks (MIT): scans; Node.js test runner (MIT)
