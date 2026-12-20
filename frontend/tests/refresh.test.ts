@@ -33,3 +33,11 @@ test("other errors are shown without reading the profile; success shows nothing"
   assert.equal(checks, 0);
   assert.deepEqual(shown, [other]);
 });
+
+test("the result says whether the refresh worked (pace.ts waits longer after false)", async () => {
+  const quiet = () => undefined;
+  assert.equal(await backgroundRefresh(async () => undefined, async () => true, quiet), true);
+  assert.equal(await backgroundRefresh(async () => { throw other; }, async () => true, quiet), false);
+  assert.equal(await backgroundRefresh(async () => { throw forbidden; }, async () => true, quiet), true);  // role changed: not an error
+  assert.equal(await backgroundRefresh(async () => { throw forbidden; }, async () => false, quiet), false);
+});

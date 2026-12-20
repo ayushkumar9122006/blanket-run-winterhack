@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { changeRequest, createRequest, getRequests, type Request } from "./api";
 import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, SignOut, problemText, urgencyOptions, useAction } from "./ui";
 import { useBackStep } from "./useBack";
+import { usePace } from "./usePace";
 import { requestHouse, totalsByKind } from "./town";
 import { Go, Key, Scene } from "./Scene";
 import { itemName, itemTitle, requestStatus, sizeName, t, urgencyName } from "./text";
@@ -73,7 +74,7 @@ export default function Shelter({ name, onSignedOut, roleChanged }: { name: stri
 
   const refresh = useCallback(() => backgroundRefresh(async () => { setRequests((await getRequests()).requests); setProblem(""); },
     roleChanged, (error) => setProblem(problemText(error))), [roleChanged]);
-  useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
+  usePace(refresh); // every 2 s, see pace.ts
 
   // Only the first live request gets the snowy scene. Every request, that one too, is a plain card below.
   const top = requests?.find((r) => r.status !== "CANCELLED" && r.status !== "MET") ?? requests?.[0];

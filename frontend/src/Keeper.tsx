@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { addStock, confirmReturn, getMyLoads, getStock, makeLoad, type KeeperLoad, type StockRow } from "./api";
 import { Choice, Field, ITEM_SIZES, Placeholder, Problem, AskAdminToDelete, SignOut, problemText, useAction } from "./ui";
 import { useBackStep } from "./useBack";
+import { usePace } from "./usePace";
 import { LoadLedger } from "./Volunteer";
 import { loadHouse } from "./town";
 import { Go, Scene } from "./Scene";
@@ -52,7 +53,7 @@ export default function Keeper({ name, onSignedOut, roleChanged }: { name: strin
     const [s, l] = await Promise.all([getStock(), getMyLoads()]);
     setStock(s.stock); setLoads(l.loads); setProblem("");
   }, roleChanged, (error) => setProblem(problemText(error))), [roleChanged]);
-  useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
+  usePace(refresh); // every 2 s, see pace.ts
   const done = () => { setForm(""); refresh(); };
   const coming = loads.filter((l) => l.status === "IN_TRANSIT" && l.return_requested && l.unassigned > 0);
 

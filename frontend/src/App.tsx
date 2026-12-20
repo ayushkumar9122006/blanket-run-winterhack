@@ -13,6 +13,7 @@ import { ChooseRole, ChosenHead } from "./ChooseRole";
 import { CHOICES, change, linksFor, mismatchKey, type Choice } from "./start";
 import { adoptLang, savedChoice, setLang, t, useLang } from "./text";
 import { useBackStep } from "./useBack";
+import { usePace } from "./usePace";
 
 type AuthScreen = "signin" | "signup" | "confirm";
 const WANTS_APPLY = "blanket-run-wants-apply"; // the "We are a shelter or collection point" link, kept across sign-in
@@ -133,12 +134,15 @@ function Session({ onSignedOut, chosen }: { onSignedOut: () => void; chosen: Cho
       }
       if (sessionStorage.getItem(WANTS_APPLY) && me.role === "volunteer" && !me.org) { setApplying(true); setNoteOpen(false); } // the form is what they asked for
       sessionStorage.removeItem(WANTS_APPLY);
+      return true;
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) { leave(); return; }
+      if (error instanceof ApiError && error.status === 401) { leave(); return false; }
       setProblem(problemText(error));
+      return false;
     }
   }, [leave]);
-  useEffect(() => { allowCalls(); refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
+  useEffect(() => { allowCalls(); }, []); // before usePace below makes its first call
+  usePace(refresh); // every 2 s, see pace.ts
 
   // A page's background refresh was refused (403). Read the profile again now: if the role or place changed (an admin
   // approved this volunteer as a shelter), the page for the new role takes over and no error is shown.

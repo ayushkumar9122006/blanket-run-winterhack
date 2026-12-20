@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { getAudit, getDashboard, getOrgs, reassignLoad, setOrgStatus, setUserStatus, type AuditEntry, type Dashboard, type LedgerLoad, type Org } from "./api";
 import { Choice, Field, Placeholder, Problem, SignOut, problemText, useAction } from "./ui";
 import { LoadLedger } from "./Volunteer";
 import { loadHouse } from "./town";
 import { Go, Scene } from "./Scene";
+import { usePace } from "./usePace";
 
 const TYPE_WORDS = { shelter: "Shelter", collection_point: "Collection point" };
 const STATUS_WORDS = { PENDING: "Waiting for approval", APPROVED: "Approved", REJECTED: "Rejected", SUSPENDED: "Suspended" };
@@ -99,9 +100,10 @@ export default function Admin({ onSignedOut }: { onSignedOut: () => void }) {
     try {
       const [o, b, h] = await Promise.all([getOrgs(), getDashboard(), getAudit(10)]);
       setOrgs(o.orgs); setBoard(b); setHistory(h.entries); setProblem("");
-    } catch (error) { setProblem(problemText(error)); }
+      return true;
+    } catch (error) { setProblem(problemText(error)); return false; }
   }, []);
-  useEffect(() => { refresh(); const timer = setInterval(refresh, 5000); return () => clearInterval(timer); }, [refresh]);
+  usePace(refresh); // every 2 s, see pace.ts
   const waiting = orgs?.filter((o) => o.status === "PENDING") ?? [];
   const others = orgs?.filter((o) => o.status !== "PENDING") ?? [];
 

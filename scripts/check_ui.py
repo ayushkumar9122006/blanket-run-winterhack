@@ -876,6 +876,7 @@ def group_session(b):
     # a stale page (opened before the claim) still shows the button: the server must refuse and the page must say so
     api.reset()
     stale = b.page(390, 844, user="volunteer1")
+    stale.route("**/my-runs", lambda route: route.abort("failed"))  # Stage 7j: the page refreshes every 2 s now, so keep it stale on purpose
     check("a fresh volunteer with no load sees the delete button", stale.get_by_role("button", name="Delete my account").count() == 1)
     lid = api.the_load()
     api.call("volunteer1", "POST", f"/loads/{lid}/claim")  # another phone claims while this page is open
@@ -998,8 +999,8 @@ def group_network(b):
     check("API down: the page keeps its screen and shows a calm 'We could not reach the server... try again' line", "could not reach the server" in body and "Loads near a need" in body, body[:200])
     check("API down: no raw error, no stuck spinner", not re.search(r"Failed to fetch|TypeError|undefined", body) and page.locator(".placeholders").count() == 0)
     gate["mode"] = "up"
-    page.wait_for_timeout(5800)
-    check("API back: the message goes away by itself within one refresh (5 seconds)", "could not reach the server" not in text_of(page))
+    page.wait_for_timeout(10800)  # Stage 7j: after errors the refresh waits longer, 10 seconds at most, then goes back to 2
+    check("API back: the message goes away by itself within one refresh (10 seconds, the longest wait after errors)", "could not reach the server" not in text_of(page))
     for mode, label in (("500", "a 500 answer"), ("html502", "a 502 with an HTML page")):
         gate["mode"] = mode
         page.wait_for_timeout(5800)

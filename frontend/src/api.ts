@@ -61,6 +61,7 @@ const keys: KeyBook = new Map(); // see idempotency.ts: kept after a network fai
 // GET /me cannot make a new profile after the old one is gone. allowCalls() opens the page again after a new sign-in.
 let stopped = false;
 export const allowCalls = () => { stopped = false; };
+export const callsAreStopped = () => stopped;
 
 async function send<T>(method: string, path: string, body?: unknown, evenIfStopped = false): Promise<T> {
   if (stopped && !evenIfStopped) throw new ApiError(0, "STOPPED", "");
