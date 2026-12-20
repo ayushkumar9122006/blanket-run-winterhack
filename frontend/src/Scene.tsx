@@ -75,12 +75,12 @@ export function kindWord(kind: WindowKind, claimed = false): string {
 }
 
 /** The text key: every number in words, so meaning never depends on colour alone. Real numbers from the server. */
-export function Key({ parts, claimed = false, unit, label }: { parts: Part[]; claimed?: boolean; unit?: string; label?: string }) {
+export function Key({ parts, claimed = false, unit, label, example = false }: { parts: Part[]; claimed?: boolean; unit?: string; label?: string; example?: boolean }) {
   const shown = parts.filter((p) => p.count > 0);
   if (shown.length === 0) return null;
   return (
     <ul className="key" aria-label={label ?? t("ledger.label")}>
-      {shown.map((p) => <li key={p.kind}><i className={`sw w-${p.kind}`} aria-hidden="true" /><b>{p.count}</b> {kindWord(p.kind, claimed)}{unit ? ` ${unit}` : ""}</li>)}
+      {shown.map((p) => <li key={p.kind}><i className={`sw w-${p.kind}`} aria-hidden="true" />{example ? t("welcome.exampleKey", { n: p.count }) : <><b>{p.count}</b> {kindWord(p.kind, claimed)}{unit ? ` ${unit}` : ""}</>}</li>)}
     </ul>
   );
 }
@@ -90,9 +90,9 @@ export function Key({ parts, claimed = false, unit, label }: { parts: Part[]; cl
 type Sky = { big?: number | null; words?: ReactNode; title?: ReactNode; countUp?: boolean };
 
 /** One snowy scene. Only one per page has snow and animation; lists below it are plain rows. */
-export function Scene({ houses, sky = {}, ride, tall = false, claimed = false, unit, label, children }: {
+export function Scene({ houses, sky = {}, ride, tall = false, claimed = false, unit, label, example = false, children }: {
   houses: HouseIn[]; sky?: Sky; ride?: { at: number; bundles: number } | null; tall?: boolean; claimed?: boolean; unit?: string;
-  label?: string; children?: ReactNode;
+  label?: string; example?: boolean; children?: ReactNode; // example: the start page's invented numbers say "Example"
 }) {
   const town = buildTown(houses);
   const memory = useRef<WindowMemory | null>(null);
@@ -150,7 +150,7 @@ export function Scene({ houses, sky = {}, ride, tall = false, claimed = false, u
   });
 
   const totals = totalsByKind(houses);
-  const summary = town.houses.map((h) => `${h.name}: ${totalsByKind([h]).map((p) => `${p.count} ${kindWord(p.kind, claimed)}`).join(", ")}`).join(". ");
+  const summary = town.houses.map((h) => `${h.name}: ${totalsByKind([h]).map((p) => example ? t("welcome.exampleKey", { n: p.count }) : `${p.count} ${kindWord(p.kind, claimed)}`).join(", ")}`).join(". ");
   let order = 0;
   return (
     <>
@@ -190,7 +190,7 @@ export function Scene({ houses, sky = {}, ride, tall = false, claimed = false, u
       </section>
       {(totals.length > 0 || town.perWindow) && (
         <div className="town-key">
-          <Key parts={totals} claimed={claimed} />
+          <Key parts={totals} claimed={claimed} example={example} />
           {town.perWindow && <p className="scale">{t("town.scale", { n: town.perWindow, unit: unit ?? t("item.blanket") })}</p>}
         </div>
       )}
