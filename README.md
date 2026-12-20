@@ -5,7 +5,7 @@ for them, and keeps the counts correct when two volunteers claim the same load o
 
 **Live app:** https://blanket-run-winterhack.amplify.app
 
-Demo video: (link added at submission)
+**Demo video:** https://youtu.be/hVtltE7Lqo8 
 
 > Prototype for Winter Hacks 2026 (WeMakeDevs x AWS Builder Center). All names, shelters and volunteers are
 > simulated. There are no real users, deliveries or measured shortages.
