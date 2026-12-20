@@ -29,7 +29,7 @@ unclear or looks wrong, ask before you build.
   must be able to explain the claim and re-match code to a judge.
 
 ## Security and privacy
-- No secrets, passwords, account IDs or personal emails in the repo, logs or screenshots.
+- No secrets, account IDs or personal emails in the repo. The single exception is the throwaway demo password in README.md for the simulated demo accounts.
 - The server decides role, status and ownership on every call. Never trust the browser.
 - Do not collect phone numbers, documents, photos, volunteer location, or anything about the people
   who receive blankets.

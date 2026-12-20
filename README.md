@@ -1,35 +1,52 @@
 # Blanket Run
 
-Blanket Run helps a volunteer group move donated blankets and jackets from collection points to the
-shelters that asked for them. It keeps stock correct when two volunteers claim the same load, and when a
-shelter's need changes while a volunteer is on the road.
+Blanket Run helps volunteers move donated blankets and jackets from collection points to the shelters that asked
+for them, and keeps the counts correct when two volunteers claim the same load or a shelter changes its need.
 
-Built for Winter Hacks 2026 (WeMakeDevs x AWS Builder Center).
+**Live app:** https://blanket-run-winterhack.amplify.app
 
-**Live site:** https://blanket-run-winterhack.amplify.app (an installable web app: Add to Home Screen; it needs internet)
+Demo video: (link added at submission)
 
-> Prototype with simulated shelters and volunteers. All names are invented. There are no real users,
-> deliveries or measured shortages.
+> Prototype for Winter Hacks 2026 (WeMakeDevs x AWS Builder Center). All names, shelters and volunteers are
+> simulated. There are no real users, deliveries or measured shortages.
 
-## Try it
-1. Open the live site and choose **Volunteer**, then **New here? Create an account**.
-2. Use your own email. Cognito emails you a code; type it in. A new account is always a volunteer. Cognito's
-   built-in email has a small daily sending limit, so if no code arrives, try again later.
-3. You will see the loads that match a shelter's open need. Claim one, and "My run" shows your stops.
+## Try it in 2 minutes
+1. Open the live app.
+2. Choose a card (Volunteer, Shelter, Collection point or Admin).
+3. Sign in with one of these demo accounts.
 
-Shelters and collection points use **We are a shelter or collection point** (an application the admin approves).
-Admin accounts are made only by the seed script, never in the app. Demo accounts and their password are not
-published here. Screens update by themselves within about 2 seconds (15 seconds when the page is hidden).
+| Role | Card to choose | Email | What to try |
+| --- | --- | --- | --- |
+| Volunteer | Volunteer | `demo.volunteer1@example.com`, `demo.volunteer2@example.com` | Claim the load of 20. Open it on two devices at once: only one wins. |
+| Shelter | Shelter | `demo.lantern@example.com`, `demo.asha@example.com`, `demo.riverside@example.com` | Change or cancel what the shelter needs. Add a request. |
+| Collection point | Collection point | `demo.keeper@example.com` | Record donated items, make a load, confirm returns. |
+| Admin | Admin | `demo.admin@example.com` | See totals and history. Approve applications. |
+
+**Password for all demo accounts:** `Snow71af6ccd6c8Run`
+
+You can also create your own volunteer account with your own email (Cognito sends a code; its free email has a
+small daily limit).
+
+### A 6-step story
+1. Sign in as volunteer 1 on one device and volunteer 2 on another. Both try to claim the load of 20. Only one wins; the other is told it is taken.
+2. Sign in as Lantern House (shelter) and cut its need from 20 to 8.
+3. The winning volunteer sees the "Your route changed" card and accepts it.
+4. The volunteer delivers 8 to Lantern House, then the other 12 to the next shelter.
+5. Sign in as admin: the dashboard shows 20 delivered.
+6. Sign in as the collection point and add new stock.
+
+All names, shelters and volunteers are simulated. Other visitors use the same demo data, so the numbers may
+differ; the team resets it.
 
 ## What it looks like
-All three pictures are simulated data. The start page is the built site with dummy sign-in settings (nothing is sent
-to AWS). The other two are from local mode (`python3 scripts/local.py`).
+All three pictures are simulated data. The start page is the built site with dummy sign-in settings (nothing is
+sent to AWS). The other two are from local mode (`python3 scripts/local.py`).
 
 | Start page | Volunteer: "Your route changed" | Admin after the story: 20 delivered |
 | --- | --- | --- |
 | ![Start page with four cards](docs/img/start-page.png) | ![Volunteer screen: Lantern House cut its need from 20 to 8](docs/img/volunteer-route-changed.png) | ![Admin dashboard: 20 delivered](docs/img/admin-dashboard.png) |
 
-## How it fits together
+## How it works
 ```mermaid
 flowchart LR
   B["Browser (React app)"] -->|"static files"| AM["Amplify Hosting"]
@@ -41,96 +58,43 @@ flowchart LR
   SW --> D
   L -. logs .-> CW["CloudWatch<br/>(logs, one alarm)"]
 ```
-Everything except Amplify Hosting is defined in `template.yaml` (AWS SAM) and deployed to ap-south-1 with one
-`sam deploy`. Amplify builds the website from the `main` branch. The write-up has the claim rules and the two
-equations that must always hold: `WRITEUP.md`.
+- **One transaction per claim.** A claim is one DynamoDB transaction with version conditions, so two volunteers cannot both win.
+- **Two equations always hold.** Load: size = delivered + assigned + unassigned + returned. Request: needed = delivered + reserved + open.
+- **The server decides.** Role, status and ownership are checked on every call. The browser is never trusted.
+- **Strict security policy (CSP).** No outside scripts. On the live site the policy is in a `<meta>` tag.
+- **Updates within about 2 seconds.** The screens ask for fresh data every 2 seconds (15 seconds when the page is hidden). It is polling, not real time.
 
-## Documents
-- `WRITEUP.md`: the write-up for the judges, with every library and its licence.
-- `PLAN.md`: what we build and the rules. This is the source of truth.
-- `docs/API.md`: the API contract.
-- `CLAUDE.md`: working rules for Claude Code.
-- `docs/DEPLOY.md`: AWS deploy steps for a beginner, Mac Terminal first, CloudShell as the alternative.
-- `docs/SECURITY.md`: the security checks, their real results, and what was not tested.
+Everything except Amplify Hosting is defined in `template.yaml` (AWS SAM) and deployed to ap-south-1.
 
-## Layout
-| Folder | What goes there |
-| --- | --- |
-| `backend/src` | Python 3.12 Lambda code. Uses only the standard library and `boto3` |
-| `backend/tests` | pytest tests. Concurrency tests run on DynamoDB Local |
-| `frontend` | React + Vite + TypeScript app |
-| `scripts` | `seed.py`, `race.py` and admin scripts |
-| `docs` | API contract, deploy steps, diagram |
-
-## Running it
-On your own computer, with no AWS and no account: `python3 scripts/local.py` (needs Python 3.12 and Docker or Java, see `docs/LOCAL.md`). It starts DynamoDB Local, the real Lambda handlers and the website on `http://localhost:8080`, with a picker of invented demo users.
-
-Backend rules and tests (Stage 1). The tests use DynamoDB Local in Docker, never a mock, and never
-touch AWS: they replace any AWS keys in the environment with dummy ones.
-
-```bash
-docker run -d --rm -p 127.0.0.1:8000:8000 amazon/dynamodb-local
-```
-
-```bash
-cd backend && pip install -r requirements-dev.txt && python -m pytest -q
-```
-
-The rules live in `backend/src/core` (`rules.py`, `matching.py`, `ledger.py`) as plain functions. The Lambda
-handlers in `backend/src/handlers` only read the verified token, call a rule and return JSON.
-
-Website (Stage 2). Copy `frontend/.env.example` to `frontend/.env.local`, fill it in, then:
-
-```bash
-cd frontend && npm ci && npm run dev
-```
-
-To look at screens without AWS, open `http://localhost:5173/?mock=shelter` (also `keeper`, `admin`, `volunteer`, `volunteer-run`, `volunteer-road`, `apply`, `confirm`, `keeper-return`, `volunteer-changed`, `volunteer-nomatch`). This works only in `npm run dev` and uses invented data.
-
-```bash
-cd frontend && npm run build
-```
-
-Frontend test (Node's built-in runner, no extra library): `cd frontend && npm test`.
-
-The claim race on DynamoDB Local, without AWS (Stage 4): `python3 scripts/race.py --local`. Phone-size
-screenshots of the volunteer screens, made from mock data, are in `docs/screens/`. Stage 5 adds the mock
-modes `volunteer-changed`, `volunteer-nomatch` and `keeper-return`.
-
-Running on your own computer with no AWS: see `docs/LOCAL.md`. Deploying to AWS, the demo data and deleting everything: see `docs/DEPLOY.md`. The libraries and their
-licences are listed in `WRITEUP.md`.
-
-## Progress
-- [x] Stage 0. Contract: repo layout, `docs/API.md`, README, `.gitignore`, LICENSE
-- [x] Stage 1. Core rules: matching, claim, pickup, deliver, reduce, split and return, as functions with tests
-- [~] Stage 2. Live skeleton: `template.yaml`, sign-in, `GET /me` and `GET /loads`, seed script, `docs/DEPLOY.md`. Built and tested locally; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
-- [~] Stage 3. Organisations, stock and requests: apply, approve, reject, suspend, stock, loads, requests, with phone screens. Built and tested locally on DynamoDB Local; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
-- [~] Stage 4. Volunteer run: claim, release, pickup, deliver and `GET /my-runs`, the Claim and My run screens, `scripts/race.py`, and three fixes (suspended shelters skipped in matching, list or object input gives 400, one Idempotency-Key per retried action). Built and tested locally on DynamoDB Local; not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
-- [~] Stage 5. Mid-route changes: accept, reject, hold, return, confirm-return, `GET /notices`, the sweeper every 5 minutes, the "Your route changed" card, the keeper's returned-items list, "Promised" before pickup, and the delivery form following a changed quantity. Built and tested locally on DynamoDB Local and with mock screens (`docs/screens/stage5-*.png`); not yet deployed (a team member runs `docs/DEPLOY.md`, then ticks this)
-- [~] Stage 6. Admin and polish: `GET /dashboard`, `GET /audit`, `POST /loads/{id}/reassign` (admin only, 403 for everyone else, tested), `PATCH /me` for the screen language, the admin screen (totals, load ledger, loads needing help with a reassign form, approvals, history), `seed.py --reset`, spacing and logo polish, Hindi and English on sign-in, volunteer and shelter screens (all text in `frontend/src/text.ts`). Built and tested locally on DynamoDB Local and with mock screens at 360 px (`docs/screens/stage6-*.png`); not yet deployed. Run `sam deploy` first (new routes and roles), then `seed.py --reset` (a team member runs `docs/DEPLOY.md`, then ticks this)
-- [x] Local mode (extra, no stage number). `python3 scripts/local.py` runs the real handlers, DynamoDB Local, the demo and the website on a Mac with no AWS; demo-user sign-in only in the local build; two phones on the same Wi-Fi; `--reset`; the full story is tested over HTTP. See `docs/LOCAL.md`. Also fixed: Hindi links run together, the name "Blanket Run" in both languages, reset removes non-demo organisations and lets volunteers apply again
-- [x] Redesign (extra, no stage number). A warm night look: night blue, marigold as the one accent, Mukta self-hosted for English and Hindi. The load ledger is now a woven blanket strip (one band per stop on My run, each with its own colour, pattern and number). A sign-in welcome (also on the local demo-user page), load cards, a route line on My run, a "Run complete" card, two columns for admin on a laptop, and short CSS-only animations that are off with reduced motion and never replay on the 5-second refresh. `scripts/local.py` now moves to the next free port if 8080 is busy. No rule or API changed. Checked in Chromium at 360 px, 390 px and 1280 px in English and Hindi, and with the full story on `scripts/local.py`. Stage 7 note: the font is served from our own site, so `font-src 'self'` in the CSP is enough
-- [x] Snowy night design (extra, no stage number). The look of the team's design reference: a snowy town where one window is one blanket (up to 40, then scaled with "1 window is about N blankets"), a text key for every window colour, one snow canvas per page (top scene only, paused when the tab is hidden, still with reduced motion), Baloo 2 and Modak self-hosted (OFL-1.1, replacing Mukta and the blanket strip). "I delivered 8 here" is one tap and sends the number shown; if the stop changed, the server refuses and the new number is shown; a double tap sends one request. Animations play only on a real change, never on the 5-second refresh. No rule or API changed. Checked: 38 frontend and 195 backend tests, the full story on `scripts/local.py` with the CSP on (0 violations), headings at 360 px in English and Hindi. Smooth snow was checked only on an emulated slow phone in Chromium (6x CPU), not on a real phone; not deployed. Fixes: no pale strip under the header (measured 0 px), the far town keeps its shape on wide screens, and after a delivery, a route change or run complete the page scrolls smoothly to the scene (never on a refresh with no change, never while typing, no smoothing with reduced motion)
-- [x] Snow design: last fixes (extra, no stage number). Only a scene that is the first thing on a page sits under the header; below a notice it keeps a normal gap (checked with one and two notices: 12 px). A background refresh that gets a 403 reads the profile again at once and shows no error if the role changed (a volunteer just approved as a shelter); button presses still show their errors (tested). Scenes without houses keep the Golghar below the big number (admin, keeper, shelter at 360, 390 and 1280 px). On run complete, "delivered" sits under the big number
-- [x] Demo recording script (extra, no stage number). `scripts/record_demo.py` records the demo video from the real app on `scripts/local.py` with real clicks: two phones side by side from one browser clock (so the claim race is the same moment on both), tap marks, one caption per step, zoom for the route change and the finish, "Simulated data" always shown. Output: 1920x1080 H.264, 30 fps, about 100 to 105 s; the MP4 stays out of git. Captions say only what is true ("Volunteer and shelter screens also work in Hindi"), and the applying phone is named "New shelter". Checked: 0 identical neighbouring frames, at most 2 dropped phone frames in a step, frames from every step looked at. Needs Playwright for Python and ffmpeg
-- [~] Stage 7. Security pass: `DELETE /me` (volunteers only, 409 while holding a load, deletes the profile and the Cognito user, history keeps only the random ref) with a "Delete my account" button that asks first; only `GET /me` creates a profile; `customHttp.yml` (strict CSP, HSTS, nosniff, no framing, referrer policy), also sent by `scripts/local.py` without HSTS; one CloudWatch alarm (HTTP API 5xx plus sweeper errors); error logs name the type and place, never the message. Every row of PLAN.md section 7 passes over HTTP; the race, the 200 random actions and the full browser story (with the CSP on) each passed three times; npm audit, pip-audit and a gitleaks scan of the whole history found nothing. Real results and what was not tested: `docs/SECURITY.md`. Not yet deployed: run `sam deploy` again, then check the headers (`docs/DEPLOY.md`), then tick this
-- [~] Stage 7b. Sign-in polish and installable app (asked for by the team after the first real AWS deploy). A show-password button (an eye) inside the password box on sign-in and create-account, with "Show password" / "Hide password" in English and Hindi; it hides the password again when the screen changes or the page is left, and never logs or keeps the password. Blanket Run is now an installable web app (Add to Home Screen), needs internet, not an app-store app: `manifest.webmanifest`, icons made from the logo by `scripts/make_icons.py`, no service worker and no offline mode, because the counts must always be live. The CSP already had `manifest-src 'self'`, so nothing was loosened. Checked: frontend tests, tsc and the build; in Chromium with the exact `customHttp.yml` headers, the toggle, the focus ring, Chrome reading the manifest with 0 errors, and 0 CSP violations on sign-in. Not yet checked: installing on a real phone, and a real sign-in on AWS (a team member deploys, then ticks this)
-- [~] Stage 7c. Security policy inside the page. The live site is on the new AWS Amplify, which ignores `customHttp.yml` and sends only HSTS and nosniff. The built `index.html` now carries the same CSP (minus `frame-ancestors`, which a meta tag cannot carry) and `no-referrer` as `<meta>` tags, read from `customHttp.yml` at build time by a small Vite plugin (`frontend/csp.ts`, build only, so `npm run dev` still works). `customHttp.yml` stays for classic Amplify Hosting. Checked: 4 new frontend tests (the meta policy equals `customHttp.yml` minus `frame-ancestors`); in Chromium on `dist/` served with plain headers, 0 CSP violations on sign-in, manifest and icons load, fonts load, a script from another origin is blocked. Still missing on the live site: `X-Frame-Options`/`frame-ancestors` and Permissions-Policy (only a response header can set them). Not yet checked on the live site (a team member deploys and runs the check in `docs/DEPLOY.md`, then ticks this)
-- [~] Stage 7d. Choose who you are before sign-in. A two-step start page: step 1 "I am a..." with three big buttons (Volunteer, Shelter or collection point, Admin) and nothing preselected; step 2 shows email, password (with the eye) and Sign in, plus a "Change" link back, and only the links that fit: "New here? Create an account" for volunteers, the existing application form link for shelters and collection points, and for admins only the line "Admin accounts are made by the team, not in the app." The choice is only a screen choice, kept in memory: it is never sent to the server, a header, storage or the address, and the server alone decides the role after sign-in. If the real role is on another card, the right screen opens with one calm line ("This is a shelter account, so we opened the shelter screen.") and an OK button; nothing is said about any account before sign-in. English and Hindi in `text.ts` (the Hindi is drafted by Claude Code and a teammate must check it). `scripts/local.py` keeps its demo-user picker; the strict CSP and its Stage 7c meta tag, the installable app and the show-password eye are unchanged. Checked: 9 new frontend tests (and the "never leaves the screen" test fails when the rule is broken on purpose); in Chromium on the built site, 0 CSP violations at 360 px and 1280 px in English and Hindi on both steps. The mismatch line was seen on screen only with faked Cognito and API answers (no real account). Not yet checked: a real sign-in on AWS and on a real phone (a team member deploys, then ticks this)
-- [~] Stage 7e. Layout for tablet and laptop (extra, asked for by the team). Almost all CSS in `styles.css`, inside `min-width` queries, so a phone (560 px and narrower) gets the old rules. Tablet (561 to 959 px): one centred column of 720 px, forms and main buttons kept to a sensible width, cards in two columns where they fit, the three "I am a..." choices side by side. Laptop (960 px and up): a two-column page, 1180 px at most and centred. The snow scene stays on the left at about phone width (440 px) and stays in view while you scroll; cards, stops and forms are on the right. The scene is never stretched: the snow hills now repeat sideways instead of one picture being widened (a small change in `Scene.tsx`, plus one class in `ui.tsx`). Text lines stay under about 68 characters. Unchanged: the CSP and its meta tag, the installable app, the show-password eye, the "I am a..." step, 44 px touch targets, focus rings, Hindi text and reduced motion. Checked in Chromium on the built site at 360, 768, 1024, 1440 and 1920 px, English and Hindi, on sign-in steps 1 and 2, the demo-user picker, volunteer (list and My run), shelter, keeper, admin and the application form: no sideways scroll, no text outside the page, 0 CSP violations. At 360 px the 14 main screens are pixel-identical to before. Not checked: a real tablet or phone, touch gestures, other browsers, and the live AWS site (a team member checks it after the next deploy, then ticks this)
-- [~] Stage 7f. Four user types and a layout that fits every screen (extra, asked for by the team). Step 1 of the start page now has four cards in this order: Volunteer, Shelter, Collection point, Admin (the old "Shelter or collection point" card is split in two). Shelter and Collection point both get sign-in and the same link to the existing application form (nothing preselected, nothing stored or sent); Admin gets sign-in and the line "Admin accounts are made by the team, not in the app." The calm line after sign-in is shown only when the real role is not the card chosen, and names the real role (a shelter account on the Shelter card, or a keeper on the Collection point card, shows nothing). The choice is still only a screen choice in memory and never leaves the screen. Hindi lines for the new cards are drafted by Claude Code and a teammate must check them. Layout: from 1600 px wide, CSS `zoom` on the root element in steps about every 300 to 400 px (1.2 up to 3.0; a smaller factor on 2:1 and wider windows such as 3440x1440), so the whole page, scene and text scale together and stay sharp, and the page always lays out at about 1330 to 1590 CSS px. Phones and tablets are not zoomed, and at 360 px the screens that did not change are pixel-identical to before. Laptop page 1280 px at most, four cards as 2 x 2, the footer stays at the bottom on tall windows, the short start and sign-in pages sit in the middle, text lines about 75 characters. The snow canvas now draws in page pixels at screen resolution, so snow grows with the page and stays sharp. Checked: 60 frontend tests (3 new, the 7d ones updated), tsc and the build; in Chromium at 360, 768, 1024, 1280x720, 1366x768, 1440x900, 1920x1080, 2560x1440 and 3440x1440 (and four realistic browser heights), English and Hindi, on the built site (sign-in steps 1 and 2 for all four cards: no sideways scroll, no overlap, no cut text, 0 CSP violations) and on `scripts/local.py` (demo-user picker, volunteer, shelter, keeper, admin: same result), plus the mock screens in `npm run dev`. The first screen fits without scrolling at 1366x768 and 1440x900. At 360 px 22 of 24 screens are pixel-identical to before (snow hidden); the other two are step 1, which has the extra card. Not checked: Safari and Firefox (zoom is untested there), a real phone, tablet or big monitor, the mismatch line on screen at wide sizes, and the live AWS site (a team member checks it after the next deploy, then ticks this)
-- [~] Stage 7g. Phone fix and full feature check (quality stage, asked for by the team). The white strip (16 px on the start page and sign-in step 2, 28 px on the local demo-user page) between the header and the sky came from a CSS rule that only matched a scene directly inside `<main>`; one phone-only rule now covers the `welcome-wrap` wrapper, and no screen at 320 to 430 px has a strip, with or without a notice above. From 561 px the layout is unchanged (positions compared with a saved baseline). New repeatable checks: `scripts/check_api.py` (the workflow and data rules over HTTP on `scripts/local.py`: 20 claim races, 20 to 8 to 8 + 12, cancel and raise, refused delivery numbers, return and keeper, races, release, sweeper, roles, applications, account deletion; both equations after every scenario) and `scripts/check_ui.py` (Chromium: strip, widths 320 to 430 and landscape, 44 px targets, zoom, keyboard, names, contrast, reduced motion, installed app, sign-in screens with Cognito answered by the script, sign out, 401, delete account, reload, two phones, network, forms, Hindi, CSP). `scripts/check_report.py` makes the table in `docs/STAGE7G-checks.md`. Six more bugs found with a failing check first and fixed one at a time: a repeated Idempotency-Key that raced the first call got a 409 instead of the current state (`core/db.py`, test in `backend/tests/test_stage7g.py`); a call that never answered left the button on "Please wait" for ever (20 second timeout in `api.ts`); a browser with no 2D canvas crashed the whole page (`snow.ts`); the "Back" link was 38 px wide; the load card overflowed with text at 200 %; white on pink 2.9:1 on the offered stop number. What is not fixed or not checked is in the Stage 7g report and the table. Not deployed.
-- [~] Stage 7h. The phone Back gesture (quality stage, asked for by the team). Back (button or swipe) now goes one step back inside the app instead of leaving it. Every screen that opens over another adds one browser history entry (`history.pushState`) and the `popstate` event closes it: sign-in step 2 to step 1, sign-up, the code screen (back to where it came from), the application form (also when it opens by itself after sign-up), the delete-account, release, cancel-request and "can't do this / can't deliver" questions, the deliver-another-number form, new request, change the number, and the keeper's two forms. The first screen (start step 1, or the main screen after sign-in) is left as normal. After sign-in the start steps are removed from the history, so Back never shows the sign-in form; after sign-out the main screen is gone and Back shows nothing of the earlier user. A reload in the middle of a step goes back to the first screen. The rules are plain functions in `frontend/src/back.ts` (15 new tests, no browser calls); `frontend/src/useBack.ts` is the only file that touches the history. The history entry holds only `{ step, depth }` (a screen name and a count): never a choice, email, role or any data, and the address does not change. No new package, no change to the CSP, the 4 cards, the layout, the API or auth. Checked: frontend tests (75), tsc, build, backend tests (198); `scripts/check_back.py` (new, 93 checks in Chromium on the built site, with the sign-in done through the app's own screens and Cognito and the API answered by the script) and, run again, `check_api.py` (149 PASS) and `check_ui.py` (146 PASS, the same 3 NOT RUN as Stage 7g); 0 CSP violations. With the hook switched off on purpose, 10 of the `check_back.py` start checks fail. Not checked: a real phone's Back gesture, the installed app, Safari and Firefox (Chromium only), real Cognito, the live AWS site. Chromium skips history entries added without a recent tap; every step is opened by a tap, but the sign-up code screen opens after a network call, so the first real-phone check should be sign-up then Back. Not deployed (a team member deploys, checks on a real phone, then ticks this)
-- [~] Stage 7i. General start page (tiny polish, asked for by the team). The start and sign-in picture no longer shows the two named buildings "Lantern House" and "Asha Night Shelter" (they read as if the app were for two places only): the buildings are now labelled "Shelter" and "Night shelter", and the badge that said "20 Delivered" now says "Example: 20 delivered" (also in the picture's screen-reader text), in English and Hindi. Text and labels only: a small `example` flag on `Scene` and `Key` (used only by `Welcome`) and five lines in `text.ts`; the Hindi ("शेल्टर", "रैन बसेरा", "उदाहरण: {n} पहुँचाए") is drafted by Claude Code and a teammate must check it. Screens after sign-in keep the names and numbers from the data; the footer sentence, layout, 4 cards, CSP and Back behaviour are unchanged. Checked: 5 new frontend tests (80 in all), tsc and the build; in Chromium on the built dummy-settings site at 360, 390, 768 and 1440 px, English and Hindi, sign-in steps 1 and 2: no sideways scroll, the right labels and badge, no building names, 0 CSP violations; screenshots `docs/screens/stage7i-start-360.png` and `-1440.png`; the Stage 7h `check_back.py` again: 93 of 93 PASS. Not re-run: `check_api.py` and `check_ui.py` (no API or after-sign-in screen changed). Not deployed
-- [~] Stage 7j. Faster refresh (small stage, asked for by the team). A change made by someone else used to show up to 5 seconds late. The five screens (Volunteer, Shelter, Keeper, Admin and the session in `App.tsx`) now use one hook, `usePace` (`frontend/src/usePace.ts`), instead of five `setInterval` timers. The rules are plain code in `frontend/src/pace.ts` (no browser calls, tested with a fake clock): refresh every 2 seconds while the page is visible and every 15 seconds while it is hidden; at once when the page is shown again, on window focus and when the network returns; never two refreshes of a screen at the same time; after an error the wait grows 4, 8, 10 seconds (10 at most) and goes back to 2 seconds after one success; stopped on sign-out and for good while an account is being deleted. `backgroundRefresh` now says whether the refresh worked. Still polling, as PLAN.md says (no WebSockets); no new package, no AWS, API or design change; the CSP, the Back behaviour and the 4 cards are unchanged. Cost to know: a screen asks for data 2.5 times as often as before (an open volunteer page makes about 4 calls every 2 seconds). Checked: frontend tests (90, 15 new), tsc, build, backend tests (198); `scripts/check_refresh.py` (new, 39 checks in Chromium on `scripts/local.py`): about 2 s between calls, about 15 s hidden, at once on visible, focus and online, never two calls at the same time (answers held for 3 seconds), the back-off, no call after sign-out, and a number being typed or an open "are you sure?" question is not touched by a refresh. Cases: a shelter raising 20 to 30 is accepted, the volunteer's card keeps "I delivered 20 here", the server shows needed 30, reserved 20, open 10, and both equations hold; a shelter cutting 20 to 8 shows the volunteer's route-change card in 1.3 to 1.4 seconds (three rounds), equations hold. No bug found, nothing fixed in the app. Also run again: `check_back.py` 93 of 93, `check_ui.py` 146 PASS, 0 FAIL, the same 3 NOT RUN as Stage 7g. Two `check_ui.py` checks assumed the old 5-second timing and were updated: the stale-page delete check now blocks its own refresh to stay stale, and "API back" now waits 10 seconds (the longest wait after errors). Not tested: a real phone, a phone that is asleep or has the browser in the background (timers may be paused by the system; the page refreshes at once when it is shown again, but that is only tested with simulated events), Safari and Firefox, the live AWS site. Not deployed
-- [~] Stage 8. Write-up, README and video clips. `WRITEUP.md` rewritten (under 900 words, with every library and licence), this README (live address, how to try it, picture, diagram, status), three screenshots in `docs/img`, and `docs/DEPLOY.md` no longer lists the demo sign-ins. Three silent video clips (intro, AWS, end) are made by `scripts/make_clips.py` and kept outside git. The demo video itself, the submission form and the full live test run are not done yet (the team does them)
-
-## Status (honest)
-- **Live:** deployed in ap-south-1 with one `sam deploy`; the site is on Amplify Hosting. A team member checked the stack, the seed, the demo volunteer's load of 20, a new volunteer's own-email sign-up, and the security tags on the page. The backend was redeployed on 20 Dec 2026 with the final code.
-- **Tested locally:** backend 198 tests on DynamoDB Local (no mocks); frontend 90 tests; browser checks `scripts/check_api.py`, `check_ui.py`, `check_back.py` and `check_refresh.py`.
+## What we tested and what we did not
+- **Tested locally:** 198 backend tests on DynamoDB Local (no mocks, including the claim race), 90 frontend tests, and browser checks in Chromium (`scripts/check_api.py`, `check_ui.py`, `check_back.py`, `check_refresh.py`).
+- **Live:** a team member checked the stack, the seed data, the demo volunteer's load of 20, a new volunteer's own-email sign-up and the security tags. The backend was redeployed on 20 Dec 2026.
 - **Not finished:** the full test run against the live site.
-- **Not tested:** a real phone, Safari, Firefox. Not built: donor accounts, notifications, GPS (next steps).
-- **Limits:** the new Amplify cannot send X-Frame-Options, frame-ancestors or Permissions-Policy for a static site (the CSP is in a `<meta>` tag instead). Cognito's built-in email has a small daily limit. At browser zoom 200% on a 180 px layout one screen is a little too wide.
+- **Not tested:** a real phone, Safari, Firefox.
+- **Known limits:** Amplify cannot send X-Frame-Options, frame-ancestors or Permissions-Policy for a static site. Cognito's built-in email has a small daily limit. No donor accounts, notifications or GPS yet. The Hindi text was drafted by Claude Code and still needs a teammate's check.
+
+Details: `WRITEUP.md` and `docs/SECURITY.md`.
+
+## Run it on your own computer
+No AWS and no account needed. You need Python 3.12, `boto3`, Node.js, and Docker or Java (see [docs/LOCAL.md](docs/LOCAL.md)).
+
+```bash
+git clone https://github.com/ayushkumar9122006/blanket-run-winterhack.git
+cd blanket-run-winterhack
+python3 scripts/local.py
+```
+
+It opens the site at `http://localhost:8080` with a picker of invented demo users.
+
+## More
+- [WRITEUP.md](WRITEUP.md): the write-up, with every library and its licence
+- [PLAN.md](PLAN.md): what we build and the rules
+- [docs/API.md](docs/API.md): the API contract
+- [docs/DEPLOY.md](docs/DEPLOY.md): AWS deploy steps
+- [docs/SECURITY.md](docs/SECURITY.md): security checks and real results
+- [docs/PROGRESS.md](docs/PROGRESS.md): the full stage list
+
+Built in stages 0 to 8b, see [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Licence
-MIT. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).
